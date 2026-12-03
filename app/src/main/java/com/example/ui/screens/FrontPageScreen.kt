@@ -25,8 +25,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,11 +54,9 @@ fun FrontPageScreen(
     articles: List<NewsArticle>,
     allArticles: List<NewsArticle>,
     selectedCategory: NewsCategory,
-    selectedSourceFilter: NewsSource?,
     isRefreshing: Boolean,
     offlineMode: Boolean,
     onSelectCategory: (NewsCategory) -> Unit,
-    onSelectSourceFilter: (NewsSource?) -> Unit,
     onRefresh: () -> Unit,
     onArticleClick: (String) -> Unit,
     onToggleSave: (NewsArticle) -> Unit,
@@ -69,7 +65,12 @@ fun FrontPageScreen(
     val leadStory = articles.firstOrNull()
     val wireStories = if (articles.size > 1) articles.drop(1) else emptyList()
     val spotlightItems = allArticles
-        .filter { it.source == NewsSource.ARXIV || it.source == NewsSource.HUGGING_FACE || it.source == NewsSource.AI_LABS }
+        .filter {
+            it.source == NewsSource.ARXIV ||
+                it.source == NewsSource.HUGGING_FACE ||
+                it.source == NewsSource.EPOCH_AI ||
+                it.source == NewsSource.AI_LABS
+        }
         .take(8)
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -103,35 +104,6 @@ fun FrontPageScreen(
                                 )
                             )
                         }
-                    }
-                }
-
-                // Source Filter Strip
-                LazyRow(
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    item {
-                        FilterChip(
-                            selected = selectedSourceFilter == null,
-                            onClick = { onSelectSourceFilter(null) },
-                            label = { Text("All Sources", style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        )
-                    }
-                    items(NewsSource.entries) { source ->
-                        FilterChip(
-                            selected = selectedSourceFilter == source,
-                            onClick = { onSelectSourceFilter(source) },
-                            label = { Text(source.displayName, style = MaterialTheme.typography.labelSmall) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer
-                            )
-                        )
                     }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -191,7 +163,7 @@ fun FrontPageScreen(
                             CircularProgressIndicator(color = BroadcastRed)
                             Spacer(modifier = Modifier.height(14.dp))
                             Text(
-                                text = "Pulling live AI news from TechCrunch, MIT Tech Review, The Verge, VentureBeat, Wired, AI Labs & arXiv…",
+                                text = "Pulling live AI news, policy & research from TechCrunch, MIT Tech Review, Epoch AI, Import AI, Stanford HAI & arXiv…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -211,7 +183,7 @@ fun FrontPageScreen(
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
-                                text = "Try switching back to All Sources or syncing live feeds.",
+                                text = "Try enabling more sources in Settings or syncing live feeds.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -241,7 +213,7 @@ fun FrontPageScreen(
                         }
                     }
 
-                    if (spotlightItems.isNotEmpty() && selectedSourceFilter == null) {
+                    if (spotlightItems.isNotEmpty()) {
                         item(key = "spotlight_section") {
                             Column(modifier = Modifier.padding(top = 6.dp, bottom = 10.dp)) {
                                 SectionDeskHeader(

@@ -252,7 +252,7 @@ fun ArticleDetailScreen(
                                 }
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = "Complexity: ${article.complexityLevel.label} (${article.complexityLevel.description})",
+                                    text = "Scope: ${article.source.editorialScope} • Complexity: ${article.complexityLevel.label}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )

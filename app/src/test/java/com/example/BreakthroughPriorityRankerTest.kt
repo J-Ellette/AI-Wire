@@ -9,6 +9,7 @@ import com.example.model.PriorityTier
 import com.example.model.TechnicalComplexityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,6 +31,18 @@ class BreakthroughPriorityRankerTest {
 
         assertTrue(topics.contains(InterestTopic.NEURAL_ARCHITECTURE))
         assertEquals(TechnicalComplexityLevel.DEEP_RESEARCH, complexity)
+    }
+
+    @Test
+    fun `analysis and policy sources never receive breaking tier`() {
+        val tierEpoch = BreakthroughPriorityRanker.determineTier(92, NewsSource.EPOCH_AI)
+        val tierPolicy = BreakthroughPriorityRanker.determineTier(88, NewsSource.TECH_POLICY_PRESS)
+        val tierCommentary = BreakthroughPriorityRanker.determineTier(85, NewsSource.AI_SNAKE_OIL)
+
+        assertNotEquals(PriorityTier.BREAKTHROUGH_CRITICAL, tierEpoch)
+        assertNotEquals(PriorityTier.BREAKTHROUGH_CRITICAL, tierPolicy)
+        assertNotEquals(PriorityTier.BREAKTHROUGH_CRITICAL, tierCommentary)
+        assertEquals(PriorityTier.TRENDING_HIGH, tierEpoch)
     }
 
     @Test

@@ -55,9 +55,6 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
     private val _selectedCategory = MutableStateFlow(NewsCategory.TOP_STORIES)
     val selectedCategory: StateFlow<NewsCategory> = _selectedCategory.asStateFlow()
 
-    private val _selectedSourceFilter = MutableStateFlow<NewsSource?>(null)
-    val selectedSourceFilter: StateFlow<NewsSource?> = _selectedSourceFilter.asStateFlow()
-
     private val _researchSourceFilter = MutableStateFlow<NewsSource?>(null)
     val researchSourceFilter: StateFlow<NewsSource?> = _researchSourceFilter.asStateFlow()
 
@@ -74,20 +71,18 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
         allArticles,
         preferences,
         _selectedCategory,
-        _selectedSourceFilter,
         _searchQuery
-    ) { articles, prefs, category, sourceFilter, query ->
+    ) { articles, prefs, category, query ->
         val q = query.trim().lowercase()
         articles.filter { article ->
             val sourceAllowed = article.source in prefs.enabledSources
-            val filterMatches = sourceFilter == null || article.source == sourceFilter
             val categoryMatches = category == NewsCategory.TOP_STORIES || article.category == category
             val queryMatches = q.isBlank() ||
                 article.title.lowercase().contains(q) ||
                 article.summary.lowercase().contains(q) ||
                 article.sourceDetail.lowercase().contains(q) ||
                 article.author.lowercase().contains(q)
-            sourceAllowed && filterMatches && categoryMatches && queryMatches
+            sourceAllowed && categoryMatches && queryMatches
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -119,21 +114,26 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     val researchArticles: StateFlow<List<NewsArticle>> = combine(
         allArticles,
+        preferences,
         _researchSourceFilter,
         _searchQuery
-    ) { articles, sourceFilter, query ->
+    ) { articles, prefs, sourceFilter, query ->
         val q = query.trim().lowercase()
         articles.filter { article ->
+            val sourceAllowed = article.source in prefs.enabledSources
             val isTechSource = article.source == NewsSource.ARXIV ||
                 article.source == NewsSource.HUGGING_FACE ||
                 article.source == NewsSource.AI_LABS ||
+                article.source == NewsSource.EPOCH_AI ||
+                article.source == NewsSource.STANFORD_HAI ||
+                article.source == NewsSource.AI_SNAKE_OIL ||
                 article.complexityLevel == TechnicalComplexityLevel.DEEP_RESEARCH
             val matchesFilter = sourceFilter == null || article.source == sourceFilter
             val matchesQuery = q.isBlank() ||
                 article.title.lowercase().contains(q) ||
                 article.summary.lowercase().contains(q) ||
                 article.sourceDetail.lowercase().contains(q)
-            isTechSource && matchesFilter && matchesQuery
+            sourceAllowed && isTechSource && matchesFilter && matchesQuery
         }.sortedWith(
             compareByDescending<NewsArticle> { it.isTrendingPaper }
                 .thenByDescending { it.priorityScore }
@@ -226,10 +226,6 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     fun selectCategory(category: NewsCategory) {
         _selectedCategory.value = category
-    }
-
-    fun selectSourceFilter(source: NewsSource?) {
-        _selectedSourceFilter.value = if (_selectedSourceFilter.value == source) null else source
     }
 
     fun selectResearchSourceFilter(source: NewsSource?) {
@@ -342,6 +338,13 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleSource(source: NewsSource) {
         viewModelScope.launch { prefsRepo.toggleSource(source) }
+    }
+
+    fun enableAllSources() {
+        viewModelScope.launch {
+            prefsRepo.enableAllSources()
+            refresh(forceNetwork = false)
+        }
     }
 
     fun markAlertRead(alertId: String) {

@@ -40,7 +40,14 @@ fun ResearchScreen(
     onArticleClick: (String) -> Unit,
     onToggleSave: (NewsArticle) -> Unit
 ) {
-    val techSources = listOf(NewsSource.ARXIV, NewsSource.HUGGING_FACE, NewsSource.AI_LABS)
+    val techSources = listOf(
+        NewsSource.ARXIV,
+        NewsSource.HUGGING_FACE,
+        NewsSource.EPOCH_AI,
+        NewsSource.STANFORD_HAI,
+        NewsSource.AI_LABS,
+        NewsSource.AI_SNAKE_OIL
+    )
 
     Column(modifier = Modifier.fillMaxSize()) {
         Card(
@@ -64,7 +71,7 @@ fun ResearchScreen(
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "Live arXiv preprints, Hugging Face Daily Papers, and official research briefs from OpenAI, DeepMind & NVIDIA.",
+                    text = "Live arXiv preprints, Hugging Face Daily Papers, Epoch AI quantitative analysis, Stanford HAI, and AI Lab dispatches.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

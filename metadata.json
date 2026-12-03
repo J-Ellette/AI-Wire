@@ -1,6 +1,6 @@
 {
   "name": "AI Wire",
-  "description": "Real-time AI broadcast newsroom aggregating breakthroughs, arXiv research papers, GitHub open-source releases, Reddit discussions, and tech media with offline reading, personalized feeds, and breakthrough alerts.",
+  "description": "Real-time AI broadcast newsroom aggregating TechCrunch, MIT Tech Review, The Verge, VentureBeat, Wired, Ars Technica, AI Labs, Epoch AI, Tech Policy Press, Import AI, Stanford HAI, AI Now, AI Snake Oil, Hugging Face Daily Papers, and arXiv with offline reading, personalized beats, and breakthrough alerts.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -76,10 +76,16 @@ import com.example.model.ThemeMode
 import com.example.ui.theme.BroadcastRed
 import com.example.ui.theme.EditorialNavy
 import com.example.ui.theme.SourceAiLabsColor
+import com.example.ui.theme.SourceAiNowColor
+import com.example.ui.theme.SourceAiSnakeOilColor
 import com.example.ui.theme.SourceArxivColor
+import com.example.ui.theme.SourceEpochAiColor
 import com.example.ui.theme.SourceHuggingFaceColor
+import com.example.ui.theme.SourceImportAiColor
 import com.example.ui.theme.SourceMitTechReviewColor
+import com.example.ui.theme.SourceStanfordHaiColor
 import com.example.ui.theme.SourceTechCrunchColor
+import com.example.ui.theme.SourceTechPolicyColor
 import com.example.ui.theme.SourceVentureBeatColor
 import com.example.ui.theme.SourceVergeColor
 import com.example.ui.theme.SourceWiredArsColor
@@ -306,9 +312,17 @@ fun BreakingNewsTicker(
 fun fallbackDrawableForArticle(article: NewsArticle): Int {
     return when {
         article.isBreaking -> R.drawable.img_hero_breakthrough
-        article.source == NewsSource.ARXIV || article.source == NewsSource.HUGGING_FACE -> R.drawable.img_arxiv_research
-        article.source == NewsSource.AI_LABS || article.category == NewsCategory.OPEN_SOURCE -> R.drawable.img_github_opensource
-        article.category == NewsCategory.POLICY -> R.drawable.img_ai_policy_world
+        article.source == NewsSource.ARXIV ||
+            article.source == NewsSource.HUGGING_FACE ||
+            article.source == NewsSource.EPOCH_AI ||
+            article.source == NewsSource.STANFORD_HAI -> R.drawable.img_arxiv_research
+        article.source == NewsSource.AI_LABS ||
+            article.source == NewsSource.IMPORT_AI ||
+            article.category == NewsCategory.OPEN_SOURCE -> R.drawable.img_github_opensource
+        article.source == NewsSource.TECH_POLICY_PRESS ||
+            article.source == NewsSource.AI_NOW ||
+            article.source == NewsSource.AI_SNAKE_OIL ||
+            article.category == NewsCategory.POLICY -> R.drawable.img_ai_policy_world
         else -> R.drawable.img_hero_breakthrough
     }
 }
@@ -731,6 +745,12 @@ fun sourceAccentColor(source: NewsSource): Color = when (source) {
     NewsSource.VENTUREBEAT -> SourceVentureBeatColor
     NewsSource.WIRED_ARS -> SourceWiredArsColor
     NewsSource.AI_LABS -> SourceAiLabsColor
+    NewsSource.EPOCH_AI -> SourceEpochAiColor
+    NewsSource.TECH_POLICY_PRESS -> SourceTechPolicyColor
+    NewsSource.IMPORT_AI -> SourceImportAiColor
+    NewsSource.STANFORD_HAI -> SourceStanfordHaiColor
+    NewsSource.AI_NOW -> SourceAiNowColor
+    NewsSource.AI_SNAKE_OIL -> SourceAiSnakeOilColor
     NewsSource.HUGGING_FACE -> SourceHuggingFaceColor
     NewsSource.ARXIV -> SourceArxivColor
 }
@@ -739,6 +759,12 @@ fun formatEngagementMetric(article: NewsArticle): String = when (article.source)
     NewsSource.HUGGING_FACE -> "▲ ${article.popularityScore} upvotes"
     NewsSource.ARXIV -> "Preprint • ${article.readTimeMinutes}m"
     NewsSource.AI_LABS -> "Lab Dispatch • ${article.readTimeMinutes}m"
+    NewsSource.EPOCH_AI,
+    NewsSource.TECH_POLICY_PRESS,
+    NewsSource.IMPORT_AI,
+    NewsSource.STANFORD_HAI,
+    NewsSource.AI_NOW,
+    NewsSource.AI_SNAKE_OIL -> "${article.source.editorialScope} • ${article.readTimeMinutes}m"
     NewsSource.TECHCRUNCH,
     NewsSource.MIT_TECH_REVIEW,
     NewsSource.THE_VERGE,

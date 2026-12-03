@@ -35,6 +35,7 @@ private data class RssFeedSpec(
     val outletName: String,
     val feedUrl: String,
     val aiKeywordFilter: Boolean = false,
+    val filterOutEvents: Boolean = false,
     val maxItems: Int = 10
 )
 
@@ -131,6 +132,78 @@ class LiveNewsFetcher(
                         }
                     )
                 }
+                if (NewsSource.EPOCH_AI in enabledSources) {
+                    add(
+                        NewsSource.EPOCH_AI to async {
+                            fetchRssSpecs(
+                                source = NewsSource.EPOCH_AI,
+                                specs = listOf(
+                                    RssFeedSpec("Epoch AI", "https://epoch.ai/atom.xml", maxItems = 8)
+                                )
+                            )
+                        }
+                    )
+                }
+                if (NewsSource.TECH_POLICY_PRESS in enabledSources) {
+                    add(
+                        NewsSource.TECH_POLICY_PRESS to async {
+                            fetchRssSpecs(
+                                source = NewsSource.TECH_POLICY_PRESS,
+                                specs = listOf(
+                                    RssFeedSpec("Tech Policy Press", "https://www.techpolicy.press/rss/feed.xml", aiKeywordFilter = true, maxItems = 10)
+                                )
+                            )
+                        }
+                    )
+                }
+                if (NewsSource.IMPORT_AI in enabledSources) {
+                    add(
+                        NewsSource.IMPORT_AI to async {
+                            fetchRssSpecs(
+                                source = NewsSource.IMPORT_AI,
+                                specs = listOf(
+                                    RssFeedSpec("Import AI", "https://importai.substack.com/feed", maxItems = 8)
+                                )
+                            )
+                        }
+                    )
+                }
+                if (NewsSource.STANFORD_HAI in enabledSources) {
+                    add(
+                        NewsSource.STANFORD_HAI to async {
+                            fetchRssSpecs(
+                                source = NewsSource.STANFORD_HAI,
+                                specs = listOf(
+                                    RssFeedSpec("Stanford HAI", "https://hai.stanford.edu/news/all/rss", filterOutEvents = true, maxItems = 8)
+                                )
+                            )
+                        }
+                    )
+                }
+                if (NewsSource.AI_NOW in enabledSources) {
+                    add(
+                        NewsSource.AI_NOW to async {
+                            fetchRssSpecs(
+                                source = NewsSource.AI_NOW,
+                                specs = listOf(
+                                    RssFeedSpec("AI Now Institute", "https://ainowinstitute.org/feed", maxItems = 8)
+                                )
+                            )
+                        }
+                    )
+                }
+                if (NewsSource.AI_SNAKE_OIL in enabledSources) {
+                    add(
+                        NewsSource.AI_SNAKE_OIL to async {
+                            fetchRssSpecs(
+                                source = NewsSource.AI_SNAKE_OIL,
+                                specs = listOf(
+                                    RssFeedSpec("AI Snake Oil", "https://www.aisnakeoil.com/feed", maxItems = 8)
+                                )
+                            )
+                        }
+                    )
+                }
                 if (NewsSource.HUGGING_FACE in enabledSources) {
                     add(NewsSource.HUGGING_FACE to async { fetchHuggingFaceDailyPapers() })
                 }
@@ -154,19 +227,34 @@ class LiveNewsFetcher(
             }
         }
 
+        // Deduplicate both by canonical URL and by ID per BUILD_SHEET integration checklist
+        val deduped = collected
+            .distinctBy { canonicalizeUrl(it.url) }
+            .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<NewsArticle> { it.isBreaking }
+                    .thenByDescending { it.priorityScore }
+                    .thenByDescending { it.publishedAtEpochMs }
+            )
+
         FetchResult(
-            articles = collected.distinctBy { it.id }
-                .sortedWith(
-                    compareByDescending<NewsArticle> { it.isBreaking }
-                        .thenByDescending { it.priorityScore }
-                        .thenByDescending { it.publishedAtEpochMs }
-                ),
+            articles = deduped,
             succeededSources = succeeded,
             failedSources = failed
         )
     }
 
-    private fun executeGet(url: String, userAgent: String = "AIWireNewsroom/1.0 (Android; Real-Time AI News)"): String {
+    private fun canonicalizeUrl(raw: String): String {
+        return raw.trim()
+            .replace("http://", "https://")
+            .substringBefore("#")
+            .substringBefore("?utm_")
+            .substringBefore("&utm_")
+            .trimEnd('/')
+            .lowercase(Locale.US)
+    }
+
+    private fun executeGet(url: String, userAgent: String = "AIWireNewsroom/2.0 (Android; Real-Time AI News)"): String {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
@@ -187,17 +275,17 @@ class LiveNewsFetcher(
                 val xml = executeGet(spec.feedUrl)
                 if (xml.isBlank()) continue
                 val parsed = parseRssOrAtomFeed(xml, source, spec.outletName)
-                val filtered = if (spec.aiKeywordFilter) {
-                    parsed.filter { isAiRelated(it.title, it.summary) }
-                } else {
-                    parsed
+                val filtered = parsed.filter { article ->
+                    val aiPass = !spec.aiKeywordFilter || isAiRelated(article.title, article.summary)
+                    val eventPass = !spec.filterOutEvents || !isRoutineEventListing(article.title)
+                    aiPass && eventPass
                 }
                 collected += filtered.take(spec.maxItems)
             } catch (_: Exception) {
                 // Keep partial feeds if one outlet endpoint is temporarily unavailable
             }
         }
-        return collected.distinctBy { it.url }
+        return collected.distinctBy { canonicalizeUrl(it.url) }
     }
 
     private fun isAiRelated(title: String, summary: String): Boolean {
@@ -205,9 +293,18 @@ class LiveNewsFetcher(
         val keywords = listOf(
             "ai", "artificial intelligence", "llm", "openai", "anthropic", "claude",
             "gemini", "deepmind", "nvidia", "gpt", "neural", "machine learning",
-            "deep learning", "model", "agent", "diffusion", "robotics", "inference"
+            "deep learning", "model", "agent", "diffusion", "robotics", "inference",
+            "algorithm", "foundation model", "generative", "compute"
         )
         return keywords.any { text.contains(it) }
+    }
+
+    private fun isRoutineEventListing(title: String): Boolean {
+        val lower = title.lowercase()
+        return lower.startsWith("upcoming event:") ||
+            lower.startsWith("webinar:") ||
+            lower.contains("register now") ||
+            lower.contains("seminar series:")
     }
 
     private fun fetchArxivPapers(): List<NewsArticle> {
@@ -458,7 +555,7 @@ class LiveNewsFetcher(
                             val pubMs = parseRssOrIsoDate(pubDate.trim())
                             val authorText = cleanWhitespace(creator).ifBlank { "$outlet Staff" }
                             val insights = buildList {
-                                add("News Outlet: $outlet")
+                                add("Source: $outlet (${source.editorialScope})")
                                 add("Byline: $authorText")
                                 add("Full editorial digest cached for offline reading")
                             }
@@ -477,7 +574,7 @@ class LiveNewsFetcher(
                                 publishedAtEpochMs = pubMs,
                                 popularityScore = if (source == NewsSource.AI_LABS) 220 else 185,
                                 commentCount = 0,
-                                forceTrendingPaper = false
+                                forceTrendingPaper = source == NewsSource.EPOCH_AI
                             )
                         }
                     }
@@ -517,7 +614,7 @@ class LiveNewsFetcher(
             commentCount = commentCount,
             publishedAtEpochMs = publishedAtEpochMs
         )
-        val tier = BreakthroughPriorityRanker.determineTier(priorityScore)
+        val tier = BreakthroughPriorityRanker.determineTier(priorityScore, source)
         val words = fullContent.split(Regex("\\s+")).size
         val readTime = ceil(words / 190.0).toInt().coerceIn(1, 14)
 

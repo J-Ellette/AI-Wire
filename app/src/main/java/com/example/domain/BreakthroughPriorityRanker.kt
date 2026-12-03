@@ -51,13 +51,14 @@ object BreakthroughPriorityRanker {
     private val deepResearchSignals = listOf(
         "theorem", "proof", "ablation", "arxiv", "gradient", "convergence",
         "variational", "stochastic", "eigen", "attention mechanism", "latent space",
-        "cs.lg", "cs.ai", "cs.cl", "cs.cv", "loss landscape", "kl divergence"
+        "cs.lg", "cs.ai", "cs.cl", "cs.cv", "loss landscape", "kl divergence",
+        "compute scaling", "training flops", "parameter count"
     )
 
     private val appliedEngineeringSignals = listOf(
         "sdk", "api", "cuda", "triton", "vllm", "ollama", "gguf",
         "quantization", "fine-tuning", "rag", "mcp", "framework",
-        "benchmark", "open weights", "inference", "latency", "throughput"
+        "benchmark", "open weights", "inference", "latency", "throughput", "deployment"
     )
 
     fun classifyTopics(title: String, body: String, sourceDetail: String): List<InterestTopic> {
@@ -71,6 +72,8 @@ object BreakthroughPriorityRanker {
             when {
                 sourceDetail.contains("cs.CV", ignoreCase = true) -> listOf(InterestTopic.COMPUTER_VISION, InterestTopic.RESEARCH_PAPERS)
                 sourceDetail.contains("arXiv", ignoreCase = true) -> listOf(InterestTopic.RESEARCH_PAPERS)
+                sourceDetail.contains("Policy", ignoreCase = true) ||
+                    sourceDetail.contains("AI Now", ignoreCase = true) -> listOf(InterestTopic.SAFETY_POLICY)
                 else -> listOf(InterestTopic.LLMS)
             }
         }
@@ -83,14 +86,19 @@ object BreakthroughPriorityRanker {
         sourceDetail: String
     ): TechnicalComplexityLevel {
         val text = "$title $body $sourceDetail".lowercase()
-        if (source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE) {
+        if (source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE || source == NewsSource.EPOCH_AI) {
             return TechnicalComplexityLevel.DEEP_RESEARCH
         }
         val deepMatches = deepResearchSignals.count { text.contains(it) }
         if (deepMatches >= 2) return TechnicalComplexityLevel.DEEP_RESEARCH
 
         val appliedMatches = appliedEngineeringSignals.count { text.contains(it) }
-        if (source == NewsSource.AI_LABS || appliedMatches >= 2) {
+        if (source == NewsSource.AI_LABS ||
+            source == NewsSource.IMPORT_AI ||
+            source == NewsSource.STANFORD_HAI ||
+            source == NewsSource.AI_SNAKE_OIL ||
+            appliedMatches >= 2
+        ) {
             return TechnicalComplexityLevel.APPLIED_ENGINEERING
         }
         return TechnicalComplexityLevel.EXECUTIVE_BRIEF
@@ -103,7 +111,11 @@ object BreakthroughPriorityRanker {
     ): NewsCategory {
         val lower = title.lowercase()
         return when {
-            source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE -> NewsCategory.RESEARCH
+            source == NewsSource.TECH_POLICY_PRESS || source == NewsSource.AI_NOW -> NewsCategory.POLICY
+            source == NewsSource.ARXIV ||
+                source == NewsSource.HUGGING_FACE ||
+                source == NewsSource.EPOCH_AI ||
+                source == NewsSource.STANFORD_HAI -> NewsCategory.RESEARCH
             topics.contains(InterestTopic.OPEN_SOURCE) &&
                 (lower.contains("open") || lower.contains("weights") || lower.contains("local") || lower.contains("vllm")) -> NewsCategory.OPEN_SOURCE
             topics.contains(InterestTopic.AGENTS_CODING) -> NewsCategory.AGENTS
@@ -115,9 +127,9 @@ object BreakthroughPriorityRanker {
 
     /**
      * Computes a normalized 0..100 Breakthrough Priority Score:
-     * 1. Editorial & Community Signal (0..36 pts): Hugging Face upvotes, lab announcement weight, or editorial prominence
-     * 2. Breakthrough Keyword Signal (0..36 pts): frontier release / SOTA / architecture markers
-     * 3. Recency Freshness (0..18 pts): decays smoothly over 72 hours
+     * 1. Editorial & Community Signal (0..36 pts)
+     * 2. Breakthrough Keyword Signal (0..36 pts)
+     * 3. Recency Freshness (0..18 pts)
      * 4. Source Authority Weight (0..10 pts)
      */
     fun computePriorityScore(
@@ -138,6 +150,12 @@ object BreakthroughPriorityRanker {
             NewsSource.THE_VERGE -> 24.0
             NewsSource.VENTUREBEAT -> 23.0
             NewsSource.WIRED_ARS -> 24.0
+            NewsSource.EPOCH_AI -> 24.0
+            NewsSource.IMPORT_AI -> 23.0
+            NewsSource.STANFORD_HAI -> 22.0
+            NewsSource.TECH_POLICY_PRESS -> 21.0
+            NewsSource.AI_NOW -> 20.0
+            NewsSource.AI_SNAKE_OIL -> 20.0
             NewsSource.ARXIV -> 20.0
         }
         val discussionBoost = (ln(commentCount.coerceAtLeast(0).toDouble() + 1.0) / ln(200.0)) * 4.0
@@ -165,16 +183,28 @@ object BreakthroughPriorityRanker {
             NewsSource.AI_LABS -> 10.0
             NewsSource.HUGGING_FACE -> 10.0
             NewsSource.MIT_TECH_REVIEW -> 9.0
+            NewsSource.EPOCH_AI -> 9.0
             NewsSource.TECHCRUNCH -> 9.0
             NewsSource.THE_VERGE -> 8.0
             NewsSource.VENTUREBEAT -> 8.0
             NewsSource.WIRED_ARS -> 8.0
+            NewsSource.STANFORD_HAI -> 8.0
+            NewsSource.IMPORT_AI -> 8.0
+            NewsSource.TECH_POLICY_PRESS -> 7.0
+            NewsSource.AI_NOW -> 7.0
+            NewsSource.AI_SNAKE_OIL -> 7.0
             NewsSource.ARXIV -> 8.0
         }
 
         return (signalPts + cappedKeywordPts + recencyPts + sourcePts)
             .roundToInt()
             .coerceIn(15, 99)
+    }
+
+    fun determineTier(priorityScore: Int, source: NewsSource): PriorityTier = when {
+        source.isBreakingEligible && priorityScore >= 72 -> PriorityTier.BREAKTHROUGH_CRITICAL
+        priorityScore >= 54 -> PriorityTier.TRENDING_HIGH
+        else -> PriorityTier.STANDARD_WIRE
     }
 
     fun determineTier(priorityScore: Int): PriorityTier = when {
@@ -187,8 +217,9 @@ object BreakthroughPriorityRanker {
      * Push Notification Gatekeeper:
      * Determines whether an incoming article qualifies for a user push notification.
      * - Must match at least one of the user's subscribed [InterestTopic]s (unless subscriptions are empty).
-     * - If Major Breakthrough alerts are enabled, PriorityTier.BREAKTHROUGH_CRITICAL (score >= 72) triggers.
-     * - If Trending Paper alerts are enabled, arXiv / Hugging Face items with score >= 54 trigger.
+     * - If Major Breakthrough alerts are enabled, PriorityTier.BREAKTHROUGH_CRITICAL (score >= 72) triggers
+     *   for breaking-eligible news/lab sources (commentary/newsletters do not fire breaking alerts).
+     * - If Trending Paper alerts are enabled, arXiv / Hugging Face / Epoch AI research items with score >= 54 trigger.
      */
     fun shouldDispatchNotification(
         article: NewsArticle,
@@ -201,9 +232,13 @@ object BreakthroughPriorityRanker {
             article.matchedTopics.any { it in subscribedTopics }
         if (!topicMatch) return false
 
-        val isBreakthroughAlert = breakthroughAlertsEnabled && article.priorityScore >= minimumThreshold
+        val isBreakthroughAlert = breakthroughAlertsEnabled &&
+            article.source.isBreakingEligible &&
+            article.priorityScore >= minimumThreshold
         val isPaperAlert = trendingPaperAlertsEnabled &&
-            (article.source == NewsSource.ARXIV || article.source == NewsSource.HUGGING_FACE) &&
+            (article.source == NewsSource.ARXIV ||
+                article.source == NewsSource.HUGGING_FACE ||
+                article.source == NewsSource.EPOCH_AI) &&
             article.priorityScore >= 54
 
         return isBreakthroughAlert || isPaperAlert

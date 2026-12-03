@@ -149,7 +149,6 @@ fun AIWireApp(
     val tickerHeadlines by viewModel.tickerHeadlines.collectAsStateWithLifecycle()
 
     val selectedCategory by viewModel.selectedCategory.collectAsStateWithLifecycle()
-    val selectedSourceFilter by viewModel.selectedSourceFilter.collectAsStateWithLifecycle()
     val researchSourceFilter by viewModel.researchSourceFilter.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
@@ -332,11 +331,9 @@ fun AIWireApp(
                                 articles = frontPageArticles,
                                 allArticles = allArticles,
                                 selectedCategory = selectedCategory,
-                                selectedSourceFilter = selectedSourceFilter,
                                 isRefreshing = isRefreshing,
                                 offlineMode = preferences.offlineModeEnabled,
                                 onSelectCategory = viewModel::selectCategory,
-                                onSelectSourceFilter = viewModel::selectSourceFilter,
                                 onRefresh = { viewModel.refresh(forceNetwork = false) },
                                 onArticleClick = { id -> navController.navigate(ArticleDetailRoute(id)) },
                                 onToggleSave = viewModel::toggleSaveOffline,
@@ -425,6 +422,8 @@ fun AIWireApp(
             onToggleHighContrast = viewModel::setHighContrast,
             onFontScaleChange = viewModel::setReaderFontScale,
             onToggleOfflineMode = viewModel::toggleOfflineMode,
+            onToggleSource = viewModel::toggleSource,
+            onEnableAllSources = viewModel::enableAllSources,
             onDismiss = { showSettingsSheet = false }
         )
     }

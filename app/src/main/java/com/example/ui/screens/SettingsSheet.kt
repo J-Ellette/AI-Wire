@@ -18,12 +18,14 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.local.UserPreferences
+import com.example.model.NewsSource
 import com.example.model.ThemeMode
 import kotlin.math.roundToInt
 
@@ -35,6 +37,8 @@ fun DisplayAccessibilitySheet(
     onToggleHighContrast: (Boolean) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onToggleOfflineMode: () -> Unit,
+    onToggleSource: (NewsSource) -> Unit,
+    onEnableAllSources: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -45,12 +49,12 @@ fun DisplayAccessibilitySheet(
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
             Text(
-                text = "Display, Theme & Accessibility",
+                text = "Display, Sources & Accessibility",
                 style = MaterialTheme.typography.headlineSmall
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Optimize readability for extended technical reading and offline access.",
+                text = "Choose your active news sources, optimize readability, and manage offline mode.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -125,6 +129,49 @@ fun DisplayAccessibilitySheet(
                     checked = preferences.offlineModeEnabled,
                     onCheckedChange = { onToggleOfflineMode() }
                 )
+            }
+
+            HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "NEWS SOURCES (${preferences.enabledSources.size}/${NewsSource.entries.size})",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                if (preferences.enabledSources.size < NewsSource.entries.size) {
+                    TextButton(onClick = onEnableAllSources) {
+                        Text("Enable All")
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+
+            NewsSource.entries.forEach { source ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(source.displayName, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            source.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = source in preferences.enabledSources,
+                        onCheckedChange = { onToggleSource(source) },
+                        modifier = Modifier.testTag("settings_source_switch_${source.name}")
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(18.dp))

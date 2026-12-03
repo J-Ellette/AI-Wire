@@ -54,7 +54,7 @@ class UserPreferencesRepository(private val context: Context) {
         val ALERT_PRIORITY_THRESHOLD = intPreferencesKey("alert_priority_threshold")
         val SELECTED_TOPICS = stringSetPreferencesKey("selected_topics")
         val SUBSCRIBED_ALERT_TOPICS = stringSetPreferencesKey("subscribed_alert_topics")
-        val ENABLED_SOURCES = stringSetPreferencesKey("enabled_sources")
+        val DISABLED_SOURCES = stringSetPreferencesKey("disabled_sources")
         val CUSTOMIZED_INTERESTS = booleanPreferencesKey("customized_interests")
     }
 
@@ -71,9 +71,12 @@ class UserPreferencesRepository(private val context: Context) {
             runCatching { InterestTopic.valueOf(it) }.getOrNull()
         }?.toSet() ?: UserPreferences().subscribedAlertTopics
 
-        val sources = prefs[Keys.ENABLED_SOURCES]?.mapNotNull {
+        val disabled = prefs[Keys.DISABLED_SOURCES]?.mapNotNull {
             runCatching { NewsSource.valueOf(it) }.getOrNull()
-        }?.toSet()?.takeIf { it.isNotEmpty() } ?: NewsSource.entries.toSet()
+        }?.toSet() ?: emptySet()
+
+        val enabled = NewsSource.entries.filterNot { it in disabled }.toSet()
+            .takeIf { it.isNotEmpty() } ?: NewsSource.entries.toSet()
 
         UserPreferences(
             themeMode = theme,
@@ -84,7 +87,7 @@ class UserPreferencesRepository(private val context: Context) {
             trendingPaperAlertsEnabled = prefs[Keys.PAPER_ALERTS] ?: true,
             alertPriorityThreshold = prefs[Keys.ALERT_PRIORITY_THRESHOLD] ?: 72,
             selectedTopics = topics,
-            enabledSources = sources,
+            enabledSources = enabled,
             subscribedAlertTopics = alertTopics,
             hasCustomizedInterests = prefs[Keys.CUSTOMIZED_INTERESTS] ?: false
         )
@@ -147,15 +150,23 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun toggleSource(source: NewsSource) {
         context.dataStore.edit { prefs ->
-            val current = prefs[Keys.ENABLED_SOURCES]?.toMutableSet()
-                ?: NewsSource.entries.map { it.name }.toMutableSet()
-            if (current.contains(source.name) && current.size > 1) {
-                current.remove(source.name)
+            val disabled = prefs[Keys.DISABLED_SOURCES]?.toMutableSet() ?: mutableSetOf()
+            if (disabled.contains(source.name)) {
+                disabled.remove(source.name)
             } else {
-                current.add(source.name)
+                val remainingEnabled = NewsSource.entries.count { it.name !in disabled && it != source }
+                if (remainingEnabled >= 1) {
+                    disabled.add(source.name)
+                }
             }
-            prefs[Keys.ENABLED_SOURCES] = current
+            prefs[Keys.DISABLED_SOURCES] = disabled
             prefs[Keys.CUSTOMIZED_INTERESTS] = true
+        }
+    }
+
+    suspend fun enableAllSources() {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.DISABLED_SOURCES] = emptySet()
         }
     }
 }

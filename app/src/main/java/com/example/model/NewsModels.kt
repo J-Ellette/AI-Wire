@@ -28,7 +28,7 @@ enum class TechnicalComplexityLevel(
     DEEP_RESEARCH(
         label = "Deep Research",
         shortBadge = "RESEARCH",
-        description = "Formal mathematical proofs, neural architectures, and arXiv preprints"
+        description = "Formal quantitative analysis, neural architectures, and arXiv preprints"
     )
 }
 
@@ -43,16 +43,100 @@ enum class PriorityTier(val label: String) {
 enum class NewsSource(
     val displayName: String,
     val badge: String,
-    val description: String
+    val editorialScope: String,
+    val description: String,
+    val isBreakingEligible: Boolean = true
 ) {
-    TECHCRUNCH("TechCrunch", "TC AI", "TechCrunch AI breaking industry & model news"),
-    MIT_TECH_REVIEW("MIT Tech Review", "MIT TECH", "Deep investigative AI journalism & analysis"),
-    THE_VERGE("The Verge", "THE VERGE", "Frontier AI launches, consumer tech & policy"),
-    VENTUREBEAT("VentureBeat", "VENTUREBEAT", "Enterprise AI, models & infrastructure coverage"),
-    WIRED_ARS("Wired & Ars", "WIRED / ARS", "Wired & Ars Technica science and AI reporting"),
-    AI_LABS("AI Labs", "AI LABS", "Official dispatches from OpenAI, DeepMind, HF & NVIDIA"),
-    HUGGING_FACE("Hugging Face", "HF PAPERS", "Daily trending & community-upvoted AI papers"),
-    ARXIV("arXiv", "ARXIV", "Real-time AI & ML preprints (cs.AI, cs.LG, cs.CL, cs.CV)")
+    TECHCRUNCH(
+        displayName = "TechCrunch",
+        badge = "TC AI",
+        editorialScope = "Reported Tech News",
+        description = "TechCrunch AI breaking industry & model news"
+    ),
+    MIT_TECH_REVIEW(
+        displayName = "MIT Tech Review",
+        badge = "MIT TECH",
+        editorialScope = "Investigative Journalism",
+        description = "Deep investigative AI journalism & analysis"
+    ),
+    THE_VERGE(
+        displayName = "The Verge",
+        badge = "THE VERGE",
+        editorialScope = "Reported Tech News",
+        description = "Frontier AI launches, consumer tech & policy"
+    ),
+    VENTUREBEAT(
+        displayName = "VentureBeat",
+        badge = "VENTUREBEAT",
+        editorialScope = "Enterprise & Infra News",
+        description = "Enterprise AI, models & infrastructure coverage"
+    ),
+    WIRED_ARS(
+        displayName = "Wired & Ars",
+        badge = "WIRED / ARS",
+        editorialScope = "Science & Tech Reporting",
+        description = "Wired & Ars Technica science and AI reporting"
+    ),
+    AI_LABS(
+        displayName = "AI Labs",
+        badge = "AI LABS",
+        editorialScope = "First-Party Lab Dispatch",
+        description = "Official dispatches from OpenAI, DeepMind, HF & NVIDIA"
+    ),
+    EPOCH_AI(
+        displayName = "Epoch AI",
+        badge = "EPOCH AI",
+        editorialScope = "Quantitative Analysis",
+        description = "Independent quantitative analysis of AI progress, compute & trends",
+        isBreakingEligible = false
+    ),
+    TECH_POLICY_PRESS(
+        displayName = "Tech Policy Press",
+        badge = "TECH POLICY",
+        editorialScope = "Policy & Governance",
+        description = "Specialist reporting on AI governance, regulation, labor & digital rights",
+        isBreakingEligible = false
+    ),
+    IMPORT_AI(
+        displayName = "Import AI",
+        badge = "IMPORT AI",
+        editorialScope = "Curated Weekly Synthesis",
+        description = "Curated weekly synthesis of consequential AI research & industry shifts",
+        isBreakingEligible = false
+    ),
+    STANFORD_HAI(
+        displayName = "Stanford HAI",
+        badge = "STANFORD HAI",
+        editorialScope = "Academic Research",
+        description = "Stanford human-centered AI research, policy & societal impact reports",
+        isBreakingEligible = false
+    ),
+    AI_NOW(
+        displayName = "AI Now Institute",
+        badge = "AI NOW",
+        editorialScope = "Accountability & Labor",
+        description = "Research on AI accountability, market power, labor & societal effects",
+        isBreakingEligible = false
+    ),
+    AI_SNAKE_OIL(
+        displayName = "AI Snake Oil",
+        badge = "AI SNAKE OIL",
+        editorialScope = "Critical Commentary",
+        description = "Evidence-focused scrutiny of AI claims, deployment risks & model limits",
+        isBreakingEligible = false
+    ),
+    HUGGING_FACE(
+        displayName = "Hugging Face",
+        badge = "HF PAPERS",
+        editorialScope = "Trending Paper",
+        description = "Daily trending & community-upvoted AI papers"
+    ),
+    ARXIV(
+        displayName = "arXiv",
+        badge = "ARXIV",
+        editorialScope = "Primary Preprint",
+        description = "Real-time AI & ML preprints (cs.AI, cs.LG, cs.CL, cs.CV)"
+    )
 }
 
 @Serializable
@@ -94,7 +178,7 @@ enum class InterestTopic(
     RESEARCH_PAPERS(
         label = "Deep Research (arXiv)",
         subtitle = "Benchmarks, theorems, ablations & formal preprints",
-        keywords = listOf("arxiv", "paper", "cs.ai", "cs.lg", "cs.cl", "benchmark", "ablation", "theorem", "gradient", "optimization")
+        keywords = listOf("arxiv", "paper", "cs.ai", "cs.lg", "cs.cl", "benchmark", "ablation", "theorem", "gradient", "optimization", "compute", "scaling")
     ),
     AGENTS_CODING(
         label = "AI Agents & Coding",
@@ -108,13 +192,13 @@ enum class InterestTopic(
     ),
     SAFETY_POLICY(
         label = "Safety, Ethics & Policy",
-        subtitle = "Alignment, regulation, copyright, interpretability",
-        keywords = listOf("safety", "alignment", "interpretability", "policy", "regulation", "copyright", "eu ai act", "governance", "red team", "hallucination")
+        subtitle = "Alignment, regulation, copyright, labor & interpretability",
+        keywords = listOf("safety", "alignment", "interpretability", "policy", "regulation", "copyright", "eu ai act", "governance", "red team", "hallucination", "labor", "antitrust", "accountability")
     ),
     HARDWARE_GPUS(
         label = "Hardware, Chips & Infra",
         subtitle = "NVIDIA, TPUs, inference clusters, CUDA kernels",
-        keywords = listOf("gpu", "nvidia", "tpu", "cuda", "triton", "kernel", "cluster", "datacenter", "inference", "chip", "fp8", "fp4")
+        keywords = listOf("gpu", "nvidia", "tpu", "cuda", "triton", "kernel", "cluster", "datacenter", "inference", "chip", "fp8", "fp4", "flops", "compute")
     )
 }
 
