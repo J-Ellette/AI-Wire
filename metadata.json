@@ -1,0 +1,6 @@
+{
+  "name": "AI Wire",
+  "description": "Real-time AI broadcast newsroom aggregating breakthroughs, arXiv research papers, GitHub open-source releases, Reddit discussions, and tech media with offline reading, personalized feeds, and breakthrough alerts.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

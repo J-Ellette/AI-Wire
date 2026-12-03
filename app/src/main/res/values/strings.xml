@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">AI Wire</string>
+    <string name="masthead_tagline">LIVE AI INTELLIGENCE NETWORK</string>
+    <string name="breaking_badge">BREAKING</string>
+    <string name="trending_paper_badge">TRENDING PAPER</string>
+    <string name="offline_mode_badge">OFFLINE MODE</string>
+    <string name="nav_front_page">Front Page</string>
+    <string name="nav_for_you">For You</string>
+    <string name="nav_research">Research</string>
+    <string name="nav_saved">Saved</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="action_refresh">Refresh live news</string>
+    <string name="action_personalize">Personalize feed</string>
+    <string name="action_settings">Display &amp; accessibility settings</string>
+    <string name="action_search">Search AI news</string>
+    <string name="action_save_offline">Save for offline reading</string>
+    <string name="action_remove_offline">Remove from offline reading</string>
+    <string name="action_share">Share story</string>
+    <string name="action_open_source">Read original source</string>
+</resources>

@@ -1,0 +1,156 @@
+package com.example.data.local
+
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+import com.example.model.BreakthroughAlert
+import com.example.model.InterestTopic
+import com.example.model.NewsArticle
+import com.example.model.NewsCategory
+import com.example.model.NewsSource
+import com.example.model.PriorityTier
+import com.example.model.TechnicalComplexityLevel
+
+@Entity(tableName = "articles")
+data class ArticleEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val summary: String,
+    val fullContent: String,
+    val technicalInsightsJoined: String,
+    val sourceName: String,
+    val sourceDetail: String,
+    val categoryName: String,
+    val complexityName: String,
+    val matchedTopicsJoined: String,
+    val author: String,
+    val url: String,
+    val pdfOrRepoUrl: String?,
+    val imageUrl: String?,
+    val publishedAtEpochMs: Long,
+    val popularityScore: Int,
+    val commentCount: Int,
+    val priorityScore: Int,
+    val priorityTierName: String,
+    val isBreaking: Boolean,
+    val isTrendingPaper: Boolean,
+    val readTimeMinutes: Int,
+    val isSavedOffline: Boolean,
+    val isRead: Boolean,
+    val cachedAtEpochMs: Long
+) {
+    fun toDomain(): NewsArticle {
+        val source = runCatching { NewsSource.valueOf(sourceName) }.getOrDefault(NewsSource.TECHCRUNCH)
+        val category = runCatching { NewsCategory.valueOf(categoryName) }.getOrDefault(NewsCategory.TOP_STORIES)
+        val complexity = runCatching { TechnicalComplexityLevel.valueOf(complexityName) }
+            .getOrDefault(TechnicalComplexityLevel.EXECUTIVE_BRIEF)
+        val tier = runCatching { PriorityTier.valueOf(priorityTierName) }
+            .getOrDefault(PriorityTier.STANDARD_WIRE)
+        val topics = matchedTopicsJoined
+            .split("|")
+            .filter { it.isNotBlank() }
+            .mapNotNull { runCatching { InterestTopic.valueOf(it) }.getOrNull() }
+        val insights = technicalInsightsJoined
+            .split("||")
+            .filter { it.isNotBlank() }
+
+        return NewsArticle(
+            id = id,
+            title = title,
+            summary = summary,
+            fullContent = fullContent,
+            technicalInsights = insights,
+            source = source,
+            sourceDetail = sourceDetail,
+            category = category,
+            complexityLevel = complexity,
+            matchedTopics = topics,
+            author = author,
+            url = url,
+            pdfOrRepoUrl = pdfOrRepoUrl,
+            imageUrl = imageUrl,
+            publishedAtEpochMs = publishedAtEpochMs,
+            popularityScore = popularityScore,
+            commentCount = commentCount,
+            priorityScore = priorityScore,
+            priorityTier = tier,
+            isBreaking = isBreaking,
+            isTrendingPaper = isTrendingPaper,
+            readTimeMinutes = readTimeMinutes,
+            isSavedOffline = isSavedOffline,
+            isRead = isRead,
+            cachedAtEpochMs = cachedAtEpochMs
+        )
+    }
+
+    companion object {
+        fun fromDomain(article: NewsArticle): ArticleEntity = ArticleEntity(
+            id = article.id,
+            title = article.title,
+            summary = article.summary,
+            fullContent = article.fullContent,
+            technicalInsightsJoined = article.technicalInsights.joinToString("||"),
+            sourceName = article.source.name,
+            sourceDetail = article.sourceDetail,
+            categoryName = article.category.name,
+            complexityName = article.complexityLevel.name,
+            matchedTopicsJoined = article.matchedTopics.joinToString("|") { it.name },
+            author = article.author,
+            url = article.url,
+            pdfOrRepoUrl = article.pdfOrRepoUrl,
+            imageUrl = article.imageUrl,
+            publishedAtEpochMs = article.publishedAtEpochMs,
+            popularityScore = article.popularityScore,
+            commentCount = article.commentCount,
+            priorityScore = article.priorityScore,
+            priorityTierName = article.priorityTier.name,
+            isBreaking = article.isBreaking,
+            isTrendingPaper = article.isTrendingPaper,
+            readTimeMinutes = article.readTimeMinutes,
+            isSavedOffline = article.isSavedOffline,
+            isRead = article.isRead,
+            cachedAtEpochMs = article.cachedAtEpochMs
+        )
+    }
+}
+
+@Entity(tableName = "breakthrough_alerts")
+data class BreakthroughAlertEntity(
+    @PrimaryKey val id: String,
+    val articleId: String,
+    val title: String,
+    val message: String,
+    val sourceName: String,
+    val alertType: String,
+    val priorityScore: Int,
+    val matchedTopicsLabel: String,
+    val triggeredAtEpochMs: Long,
+    val isRead: Boolean
+) {
+    fun toDomain(): BreakthroughAlert = BreakthroughAlert(
+        id = id,
+        articleId = articleId,
+        title = title,
+        message = message,
+        sourceName = sourceName,
+        alertType = alertType,
+        priorityScore = priorityScore,
+        matchedTopicsLabel = matchedTopicsLabel,
+        triggeredAtEpochMs = triggeredAtEpochMs,
+        isRead = isRead
+    )
+
+    companion object {
+        fun fromDomain(alert: BreakthroughAlert): BreakthroughAlertEntity = BreakthroughAlertEntity(
+            id = alert.id,
+            articleId = alert.articleId,
+            title = alert.title,
+            message = alert.message,
+            sourceName = alert.sourceName,
+            alertType = alert.alertType,
+            priorityScore = alert.priorityScore,
+            matchedTopicsLabel = alert.matchedTopicsLabel,
+            triggeredAtEpochMs = alert.triggeredAtEpochMs,
+            isRead = alert.isRead
+        )
+    }
+}
