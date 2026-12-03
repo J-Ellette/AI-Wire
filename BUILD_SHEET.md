@@ -13,7 +13,7 @@ One metadata mismatch to keep in mind: `metadata.json` describes GitHub and Redd
 | 6 | [AI Now Institute](https://ainowinstitute.org/) | Research and analysis focused on accountability, power, labor, and the societal effects of AI. | RSS candidate: [`https://ainowinstitute.org/feed`](https://ainowinstitute.org/feed) | Explicitly label the institute’s analytical perspective; useful as a counterweight, not a neutral wire service. |
 | 7 | [AI Snake Oil](https://www.aisnakeoil.com/) | Evidence-focused scrutiny of AI claims, deployment risks, and the limits of current systems. | RSS candidate: [`https://www.aisnakeoil.com/feed`](https://www.aisnakeoil.com/feed) | Low-volume, analysis-led publication; treat as commentary/research rather than breaking news. |
 ### Suggested rollout
-Start with Epoch AI, Tech Policy Press, and Import AI for the clearest coverage gaps. Add Stanford HAI and AI Now if readers want more research and social-impact coverage. Treat the curated GitHub releases as a separate “Developer Signals” stream so version announcements do not compete with reported news. AI Snake Oil is a useful optional source for critical analysis.
+Treat the curated GitHub releases as a separate “Developer Signals” stream so version announcements do not compete with reported news. AI Snake Oil is a useful optional source for critical analysis.
 ## Integration checklist
 - Check each feed’s current availability, XML format, publication cadence, and terms before implementation; endpoint paths and feed contents can change.
 - Prefer publisher-hosted feeds or GitHub’s API over community-maintained feed mirrors.
