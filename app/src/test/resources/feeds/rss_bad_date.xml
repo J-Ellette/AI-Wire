@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): unparseable date must NOT become "now". -->
+<rss version="2.0">
+  <channel>
+    <title>Bad Date Feed</title>
+    <link>https://baddate.example.com</link>
+    <description>Fixture</description>
+    <item>
+      <title>Story with a broken date</title>
+      <link>https://baddate.example.com/story</link>
+      <pubDate>sometime last week</pubDate>
+      <description>Teaser.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): real RSS 2.0 structure, invented text. -->
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:media="http://search.yahoo.com/mrss/">
+  <channel>
+    <title>Example Tech Desk – AI</title>
+    <link>https://news.example.com/ai</link>
+    <description>Fixture channel</description>
+    <item>
+      <title>Example Lab releases an open-weights reasoning model</title>
+      <link>https://news.example.com/2026/12/01/open-weights-model/?utm_source=rss&amp;utm_medium=feed</link>
+      <dc:creator><![CDATA[Jordan Placeholder]]></dc:creator>
+      <pubDate>Tue, 01 Dec 2026 14:30:00 +0000</pubDate>
+      <description><![CDATA[<p>A short teaser paragraph about a fictional model release.</p>]]></description>
+      <content:encoded><![CDATA[<p>First paragraph of invented body text.</p><h2>A subheading</h2><ul><li>Point one</li><li>Point two</li></ul><p>Second paragraph with <a href="https://example.com/ref">a link</a>.</p><img src="https://cdn.example.com/inline.jpg" alt="inline"/>]]></content:encoded>
+      <media:content url="https://cdn.example.com/hero.jpg" type="image/jpeg" medium="image"/>
+    </item>
+    <item>
+      <title>Second fictional story without content:encoded</title>
+      <link>https://news.example.com/2026/12/01/second-story/</link>
+      <pubDate>Tue, 01 Dec 2026 09:05:00 GMT</pubDate>
+      <description>Plain-text teaser only; no byline element present.</description>
+    </item>
+  </channel>
+</rss>

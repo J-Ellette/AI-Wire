@@ -48,12 +48,22 @@ buildConfigField("boolean", "PERSONAL_USE", "true")
 4. Publisher text follows the [build mode](#build-mode-personal-use). With `PERSONAL_USE = false`, a source whose rights are unknown shows an excerpt plus a link. In both modes: no getting around paywalls, no redistribution, no publisher text committed to the repo.
 5. No Gemini or other LLM API calls, dependencies or keys (see Session 00's guard test).
 6. Update the **Status** table below and tick the session's checkboxes in the same PR.
+7. **Test APK:** at the end of each session, copy `app/build/outputs/apk/debug/app-debug.apk` to `distro/session_NN_debug.apk`. `distro/` is git-ignored: APKs are never committed. Install with `adb install -r distro/session_NN_debug.apk` (or copy it to the phone) and test before starting the next session.
+
+**Build commands** (Windows, Git Bash). The repo now has a Gradle 9.3.1 wrapper:
+
+```bash
+export JAVA_HOME="/c/Program Files/Eclipse Adoptium/jdk-21.0.13.9-hotspot"
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+The debug signing config needs `debug.keystore` in the repo root. It's git-ignored: copy it from `~/.android/debug.keystore` on a new machine.
 
 ## Status
 
 | # | Session | Depends on | Status |
 | --- | --- | --- | --- |
-| 00 | Baseline, test harness, schema export, remove Gemini | none | ☐ |
+| 00 | Baseline, test harness, schema export, remove Gemini | none | ✅ `distro/session_00_debug.apk` |
 | 01 | Feed parsing correctness | 00 | ☐ |
 | 02 | Alerts and background sync | 00 | ☐ |
 | 03 | Ranking honesty | 01 | ☐ |
@@ -81,22 +91,22 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
 
 **Remove Gemini (on purpose, permanently):**
 
-- [ ] Delete the commented `// implementation(libs.firebase.ai)` line in [build.gradle.kts:112](app/build.gradle.kts#L112).
-- [ ] Delete the `firebase-ai` entry from [libs.versions.toml:91](gradle/libs.versions.toml#L91).
-- [ ] Remove `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` from [metadata.json](metadata.json) (leave `"majorCapabilities": []`).
-- [ ] Remove the `GEMINI_API_KEY` block from [.env.example](.env.example).
-- [ ] Add `NoLlmServicesTest` (a plain JVM unit test). It reads `app/build.gradle.kts`, `gradle/libs.versions.toml`, `metadata.json`, `.env.example` and every file under `app/src/main/`, and **fails** if any of these appear: `firebase-ai`, `firebase.ai`, `generativeai`, `generativelanguage.googleapis.com`, `GEMINI_API_KEY`, `aiplatform.googleapis.com`, `api.openai.com`, `api.anthropic.com`. News keywords such as `"gemini"` in the ranker and topic lists are allowed. Match exact dependency and endpoint strings only, not the bare word.
-- [ ] If AI Studio puts the Gemini capability or key back on a later sync, this test catches it. Remove it again; don't loosen the test.
+- [x] Delete the commented `// implementation(libs.firebase.ai)` line in [build.gradle.kts:112](app/build.gradle.kts#L112).
+- [x] Delete the `firebase-ai` entry from [libs.versions.toml:91](gradle/libs.versions.toml#L91).
+- [x] Remove `MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API` from [metadata.json](metadata.json) (leave `"majorCapabilities": []`).
+- [x] Remove the `GEMINI_API_KEY` block from [.env.example](.env.example).
+- [x] Add `NoLlmServicesTest` (a plain JVM unit test). It reads `app/build.gradle.kts`, `gradle/libs.versions.toml`, `metadata.json`, `.env.example` and every file under `app/src/main/`, and **fails** if any of these appear: `firebase-ai`, `firebase.ai`, `generativeai`, `generativelanguage.googleapis.com`, `GEMINI_API_KEY`, `aiplatform.googleapis.com`, `api.openai.com`, `api.anthropic.com`. News keywords such as `"gemini"` in the ranker and topic lists are allowed. Match exact dependency and endpoint strings only, not the bare word.
+- [x] If AI Studio puts the Gemini capability or key back on a later sync, this test catches it. Remove it again; don't loosen the test.
 
 **Personal-use flag and repo hygiene:**
 
-- [ ] Add `buildConfigField("boolean", "PERSONAL_USE", "true")` to `defaultConfig` (see [Build mode](#build-mode-personal-use)).
-- [ ] Add to [.gitignore](.gitignore): `app/src/test/resources/feeds/real/`, `*.db`, `*.db-shm`, `*.db-wal`, `/exports/`.
+- [x] Add `buildConfigField("boolean", "PERSONAL_USE", "true")` to `defaultConfig` (see [Build mode](#build-mode-personal-use)).
+- [x] Add to [.gitignore](.gitignore): `app/src/test/resources/feeds/real/`, `*.db`, `*.db-shm`, `*.db-wal`, `/exports/`.
 
-- [ ] Commit or discard the pending work in the tree: the `AIWireViewModel` offline-mode fix and `AIWireViewModelTest`.
-- [ ] Set `exportSchema = true` and pass the KSP argument `room.schemaLocation` = `$projectDir/schemas`. Commit `schemas/…/1.json` as the v1 baseline.
-- [ ] Add `androidx.room:room-testing` and a placeholder migration test class.
-- [ ] Add `app/src/test/resources/feeds/` with saved fixtures for:
+- [x] Commit or discard the pending work in the tree: the `AIWireViewModel` offline-mode fix and `AIWireViewModelTest`.
+- [x] Set `exportSchema = true` and pass the KSP argument `room.schemaLocation` = `$projectDir/schemas`. Commit `schemas/…/1.json` as the v1 baseline.
+- [x] Add `androidx.room:room-testing` and a placeholder migration test class.
+- [x] Add `app/src/test/resources/feeds/` with saved fixtures for:
   - an RSS 2.0 feed with `content:encoded`
   - an Atom feed with both `published` and `updated`
   - a Substack feed
@@ -105,9 +115,9 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
   - an empty feed
   - an arXiv API response
   - an HF `daily_papers` response
-- [ ] **Fixture rule (the repo is public):** committed fixtures are **made up or heavily trimmed**. Use the real feed's structure, tags and quirks, but invented titles and a sentence or two of placeholder text per item. arXiv and HF metadata (titles, abstracts) may be used as is. Untrimmed real captures go in git-ignored `app/src/test/resources/feeds/real/` for local debugging only, and tests must not depend on them.
-- [ ] Build the User-Agent from `BuildConfig.VERSION_NAME`. It currently says `2.0` ([LiveNewsFetcher.kt:257](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L257)).
-- [ ] Write down any KSP or build warnings in this file under "Known warnings".
+- [x] **Fixture rule (the repo is public):** committed fixtures are **made up or heavily trimmed**. Use the real feed's structure, tags and quirks, but invented titles and a sentence or two of placeholder text per item. arXiv and HF metadata (titles, abstracts) may be used as is. Untrimmed real captures go in git-ignored `app/src/test/resources/feeds/real/` for local debugging only, and tests must not depend on them.
+- [x] Build the User-Agent from `BuildConfig.VERSION_NAME`. It currently says `2.0` ([LiveNewsFetcher.kt:257](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L257)).
+- [x] Write down any KSP or build warnings in this file under "Known warnings".
 
 **Done when:** v1 schema JSON is committed, fixtures exist and follow the fixture rule, `NoLlmServicesTest` passes, `grep -ri gemini` turns up only news-keyword uses, and all existing tests pass.
 
@@ -510,4 +520,9 @@ With `PERSONAL_USE = true`, this register is kept for information and for a poss
 
 ## Known warnings
 
-None recorded yet. Session 00 fills this in.
+Recorded in Session 00. None of these fail the build.
+
+- **KSP `AWT-EventQueue-0` NullPointerException** (`ksp.com.intellij...FileDocumentManager.getInstance`): a stack trace printed during `kspDebugKotlin`. It's a known KSP2 logging bug: KSP's embedded IntelliJ code touches AWT without an application instance. The build continues and code generation is unaffected. Ignore it unless a KSP upgrade fixes it.
+- **`Unable to strip the following libraries … libandroidx.graphics.path.so, libdatastore_shared_counter.so`**: AGP packages these prebuilt native libraries unstripped. It only affects APK size slightly, and only in debug.
+- **`android.util.Xml` in unit tests:** fine under Robolectric. Pure JVM tests must use `javax.xml` (as `FeedFixturesTest` does).
+- **Line endings:** `.gitattributes` keeps `gradlew` as LF so it still runs on Linux and macOS.

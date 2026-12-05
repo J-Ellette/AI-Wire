@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): arXiv API Atom structure, invented IDs and text. -->
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom" xmlns:opensearch="http://a9.com/-/spec/opensearch/1.1/">
+  <title type="html">ArXiv Query: fixture</title>
+  <opensearch:totalResults>2</opensearch:totalResults>
+  <entry>
+    <id>http://arxiv.org/abs/2612.00001v1</id>
+    <updated>2026-12-02T18:59:59Z</updated>
+    <published>2026-12-02T18:59:59Z</published>
+    <title>A Fictional Study of
+  Sparse Attention</title>
+    <summary>  We present an invented method. The abstract spans
+  multiple lines with odd   spacing.
+</summary>
+    <author><name>Ada Placeholder</name></author>
+    <author><name>Ben Example</name></author>
+    <author><name>Cy Fixture</name></author>
+    <author><name>Dee Sample</name></author>
+    <arxiv:doi>10.0000/fixture.0001</arxiv:doi>
+    <link title="doi" href="http://dx.doi.org/10.0000/fixture.0001" rel="related"/>
+    <link href="http://arxiv.org/abs/2612.00001v1" rel="alternate" type="text/html"/>
+    <link title="pdf" href="http://arxiv.org/pdf/2612.00001v1" rel="related" type="application/pdf"/>
+    <arxiv:primary_category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+    <category term="cs.LG" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2612.00002v2</id>
+    <updated>2026-12-02T10:00:00Z</updated>
+    <published>2026-12-01T10:00:00Z</published>
+    <title>Second Invented Paper Without a PDF Link</title>
+    <summary>Short invented abstract.</summary>
+    <author><name>Eve Example</name></author>
+    <link href="http://arxiv.org/abs/2612.00002v2" rel="alternate" type="text/html"/>
+    <arxiv:primary_category term="cs.CL" scheme="http://arxiv.org/schemas/atom"/>
+  </entry>
+</feed>

@@ -8,7 +8,7 @@ import androidx.room.RoomDatabase
 @Database(
     entities = [ArticleEntity::class, BreakthroughAlertEntity::class],
     version = 1,
-    exportSchema = false
+    exportSchema = true
 )
 abstract class AIWireDatabase : RoomDatabase() {
     abstract fun articleDao(): ArticleDao

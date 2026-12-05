@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.util.Xml
+import com.example.BuildConfig
 import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.NewsArticle
 import com.example.model.NewsSource
@@ -47,6 +48,11 @@ class LiveNewsFetcher(
         .build()
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    companion object {
+        /** Identifies the app honestly to publishers; version tracks the build. */
+        val USER_AGENT: String = "AIWire/${BuildConfig.VERSION_NAME} (Android; personal news reader)"
+    }
 
     suspend fun fetchAllSources(enabledSources: Set<NewsSource>): FetchResult = withContext(Dispatchers.IO) {
         val succeeded = mutableSetOf<NewsSource>()
@@ -254,7 +260,7 @@ class LiveNewsFetcher(
             .lowercase(Locale.US)
     }
 
-    private fun executeGet(url: String, userAgent: String = "AIWireNewsroom/2.0 (Android; Real-Time AI News)"): String {
+    private fun executeGet(url: String, userAgent: String = USER_AGENT): String {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)

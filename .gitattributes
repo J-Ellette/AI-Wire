@@ -1,0 +1,9 @@
+# Shell scripts must keep LF or they break on Linux/macOS/CI
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.jpg binary
+*.ttf binary
+*.apk binary

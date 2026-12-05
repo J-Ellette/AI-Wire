@@ -22,3 +22,11 @@ debug.keystore
 
 # Per-session test APKs (local only, never committed)
 /distro/
+
+# Untrimmed real feed captures (local debugging only; repo is public)
+app/src/test/resources/feeds/real/
+# Local databases and exports (may contain article text)
+*.db
+*.db-shm
+*.db-wal
+/exports/
