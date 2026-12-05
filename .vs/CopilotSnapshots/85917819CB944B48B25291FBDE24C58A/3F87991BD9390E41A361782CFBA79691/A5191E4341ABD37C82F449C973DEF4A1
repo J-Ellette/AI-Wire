@@ -1,0 +1,84 @@
+﻿# AI-Wire rebuild sheet (maintainability-first)
+
+## Scope and intent
+This sheet targets code quality and maintainability improvements without changing product direction.
+Gemini removal can be done later as an isolated follow-up.
+
+## Current architecture risks
+- `LiveNewsFetcher.kt` is too large and combines source registry, HTTP, parsing, filtering, scoring inputs, and normalization.
+- `MainActivity.kt` and `AIWireViewModel.kt` hold too much orchestration/business logic.
+- Broad exception handling hides source-level failures.
+- Dependency wiring is manual, which makes tests harder.
+- Test coverage for fetcher/repository/viewmodel behavior is limited.
+
+## Rebuild phases
+
+### Phase 1 — Stabilize boundaries (low risk)
+1. Split `LiveNewsFetcher` into:
+   - `SourceRegistry` (feed definitions)
+   - `FeedHttpClient` (network calls and headers)
+   - parsers (`RssParser`, `AtomParser`, provider-specific adapters)
+   - `ArticleNormalizer` (dedupe, date normalization, final shaping)
+2. Introduce a typed fetch result model (`Success`, `Partial`, `Failure`) with per-source error details.
+3. Keep existing output contract (`FetchResult`) to avoid UI breakage.
+
+### Phase 2 — Move logic to domain layer
+1. Extract feed filtering/ranking from `AIWireViewModel` into use-case classes:
+   - `BuildFrontPageFeedUseCase`
+   - `BuildPersonalizedFeedUseCase`
+   - `BuildResearchFeedUseCase`
+2. Keep ViewModel focused on state and intent handling only.
+
+### Phase 3 — Improve wiring and observability
+1. Add DI container (Hilt or lightweight manual provider module).
+2. Replace silent catches with structured logging and source IDs.
+3. Add lightweight telemetry counters (source success/failure, parse failures, dedupe drops).
+
+### Phase 4 — Test hardening
+1. Parser tests with fixture feeds (RSS/Atom/provider edge cases).
+2. Repository tests for alert gating, cache pruning, and offline behavior.
+3. ViewModel tests for refresh states and status messages.
+
+### Phase 5 — Optional Gemini cleanup (later)
+1. Remove Gemini keyword references from topic/ranker lists if desired.
+2. Remove commented Gemini/Firebase AI dependency notes in Gradle.
+3. Re-run ranking/topic tests to confirm no regressions.
+
+---
+
+## Full article display: technically possible, legal constraints apply
+
+Short answer: **yes technically**, **sometimes legally**.
+
+### Safer legal model (recommended)
+- Store and show:
+  - title
+  - short summary/excerpt
+  - source attribution
+  - canonical link
+- Open full article in browser/custom tab.
+
+### Full-text in-app is generally allowed only when one of these is true
+- The source license explicitly permits republishing/storage (for example, specific Creative Commons terms).
+- You have written permission or a content licensing agreement.
+- The source provides an API/partner program that grants these rights.
+
+### High-risk patterns to avoid
+- Scraping and fully republishing paywalled or copyright-restricted journalism.
+- Ignoring Terms of Service, robots directives, or attribution requirements.
+- Treating "available on the web" as equivalent to permission to republish.
+
+### Practical policy for AI-Wire
+- Default to excerpt + link for news publishers.
+- Allow full-text only for approved sources with documented rights.
+- Add per-source rights metadata (e.g., `EXCERPT_ONLY`, `FULL_TEXT_ALLOWED`, `LICENSED_API`).
+- Always display source name, author (if available), and canonical URL.
+
+> Not legal advice. For production distribution, confirm policy with counsel and source terms.
+
+## Done definition for rebuild
+- Fetcher decomposition merged with no behavior regressions.
+- ViewModel reduced to UI-state orchestration.
+- Error visibility improved (no silent source failures).
+- New tests cover parser/repository/viewmodel critical paths.
+- Content-rights policy documented and enforced per source.

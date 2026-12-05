@@ -1,0 +1,370 @@
+﻿# AI-Wire rebuild sheet (greenfield blueprint)
+
+## 1) Product goal
+Build a high-quality Android AI news app from scratch with:
+- the same core idea (AI news + research aggregation),
+- the same news sources as current AI-Wire,
+- richer article previews (largest legally safe stubs),
+- strict attribution and canonical source links,
+- cleaner architecture, stronger tests, and better long-term maintainability.
+
+This sheet is intended to be copied into an empty repository and executed as a build plan.
+
+---
+
+## 2) Scope and constraints
+
+### In scope
+- Aggregated AI news feed across existing sources.
+- Topic tagging, ranking, filtering, and alerting.
+- Offline cache for stubs/metadata.
+- Clear source attribution on every card/detail view.
+- "Read original" link for every article.
+- Better coding practices and test discipline.
+
+### Out of scope (initial rebuild)
+- Reprinting full copyrighted articles by default.
+- New source expansion beyond current source set.
+- Backend service (keep app self-contained first).
+
+### Legal/content posture
+- Default policy: excerpt/stub + attribution + canonical link.
+- Full body storage/display only for sources with explicit rights.
+- Treat unknown rights as excerpt-only.
+
+> Not legal advice. Verify publisher terms and app policy with counsel before release.
+
+---
+
+## 3) Source set (same as current app)
+Keep these sources in v1 rebuild:
+1. TechCrunch AI
+2. MIT Technology Review (AI)
+3. The Verge (AI + filtered general)
+4. VentureBeat (AI)
+5. Wired + Ars Technica (AI/tech filtered)
+6. AI Labs stream (OpenAI, Google DeepMind, Hugging Face blog, NVIDIA blog)
+7. Epoch AI
+8. Tech Policy Press
+9. Import AI
+10. Stanford HAI
+11. AI Now Institute
+12. AI Snake Oil
+13. Hugging Face Daily Papers
+14. arXiv (cs.AI/cs.LG/cs.CL/cs.CV)
+
+Preserve per-source enable/disable toggles in settings.
+
+---
+
+## 4) Article stub policy ("largest possible" done safely)
+
+### Objective
+Show the most useful preview possible while minimizing legal risk.
+
+### Policy model
+Define per-source rights flags in code:
+- `EXCERPT_ONLY`
+- `FULL_TEXT_ALLOWED`
+- `LICENSED_API`
+
+### Stub sizing rule
+For `EXCERPT_ONLY` sources:
+- Prefer publisher-provided feed summary/description first.
+- If summary is short, optionally augment from allowed metadata fields only.
+- Cap stub length by policy constant (example: up to 2,000-3,000 chars), but never store entire body from restricted sources.
+- Always include:
+  - source name
+  - author (if present)
+  - published timestamp
+  - canonical URL
+  - visible "Read original" action
+
+For `FULL_TEXT_ALLOWED` or `LICENSED_API` sources:
+- Store and display full content according to source terms.
+- Keep attribution and original link anyway.
+
+### UX text guidance
+Use labels like:
+- "Preview"
+- "Source excerpt"
+- "Read full article on [Publisher]"
+
+Avoid implying you host the official full text for excerpt-only publishers.
+
+---
+
+## 5) Architecture (clean and testable)
+
+### Layering
+- `app` (UI + navigation + DI entry)
+- `domain` (use cases, ranking rules, entities)
+- `data` (remote ingestion, local db, repository impl)
+- `core` (common utils, Result/Either, logging abstractions)
+
+### Dependency rule
+UI -> Domain -> Data abstractions
+Data implementation depends inward via interfaces.
+
+### Recommended patterns
+- MVVM + UseCase per feature.
+- Repository interfaces in domain, implementations in data.
+- Sealed result models (avoid exception-driven control flow).
+- Coroutines + Flow for async streams.
+- Constructor injection everywhere (Hilt preferred).
+
+---
+
+## 6) Proposed package structure
+
+```text
+com.example.aiwire
+  core/
+    logging/
+    model/
+    result/
+    time/
+  domain/
+    model/
+    repository/
+    usecase/
+    ranking/
+  data/
+    local/
+      db/
+      dao/
+      entity/
+      mapper/
+    remote/
+      client/
+      source/
+      parser/
+      dto/
+      mapper/
+    repository/
+  feature/
+    frontpage/
+    foryou/
+    research/
+    alerts/
+    saved/
+    settings/
+    article/
+  app/
+    di/
+    navigation/
+    worker/
+```
+
+---
+
+## 7) Data contracts
+
+### Domain model essentials
+`NewsArticle` should include:
+- `id`, `title`, `stubText`, `source`, `sourceDetail`, `author`, `publishedAt`
+- `canonicalUrl`, `imageUrl`, `pdfOrRepoUrl`
+- `matchedTopics`, `complexity`, `priorityScore`, `priorityTier`
+- `contentRights` (enum)
+- `isFullTextAvailableInApp` (derived)
+
+### Source metadata
+`NewsSource` should include:
+- display name / badge
+- editorial scope
+- rights policy (`EXCERPT_ONLY`, etc.)
+- breaking-eligible flag
+
+### Fetch result
+Use typed result:
+- `FetchSuccess(articles, sourceStats)`
+- `FetchPartial(articles, sourceStats, failures)`
+- `FetchFailure(failures)`
+
+No silent catches.
+
+---
+
+## 8) Ingestion pipeline (replace monolith fetcher)
+
+1. **SourceRegistry**
+   - static list of source feed specs and fetch strategy.
+2. **FeedHttpClient**
+   - user-agent, timeout, retries (bounded), gzip.
+3. **Parser layer**
+   - RSS parser
+   - Atom parser
+   - provider adapters (HF papers/arXiv/custom fields)
+4. **Normalizer**
+   - HTML cleanup
+   - whitespace normalization
+   - date parse fallback chain
+   - canonical URL normalization
+5. **Deduper**
+   - primary by canonical URL
+   - fallback by source+title fingerprint
+6. **StubBuilder**
+   - applies rights-aware max stub logic.
+7. **Ranker/Classifier**
+   - topic tagging, complexity, priority score/tier.
+8. **Repository write-through**
+   - upsert while preserving user flags (saved/read).
+
+---
+
+## 9) UI/UX contract
+
+### Screens
+- Front Page
+- For You
+- Research
+- Saved
+- Alerts
+- Article Detail
+- Settings / Accessibility
+
+### Article card minimum fields
+- title
+- source badge
+- relative published time
+- stub preview (large)
+- topic chips
+- "Read original" CTA
+
+### Article detail
+- render max stub text with clear "Preview" label
+- attribution block at top
+- canonical link button always visible
+- optional in-app browser/custom tab option
+
+### Embedded web content note
+- Prefer Custom Tabs for publisher pages.
+- WebView fallback only when needed and terms-compatible.
+
+---
+
+## 10) Coding practices to enforce
+
+1. **Single responsibility** per class/file.
+2. **No God objects** (>300-400 lines is warning threshold).
+3. **No broad catch without handling strategy**.
+4. **No business logic in composables**; keep in use cases/ViewModel.
+5. **No hidden mutable shared state**.
+6. **Pure functions for ranking/classification where possible**.
+7. **Stable interfaces and mappers between layers**.
+8. **Explicit naming** over comments.
+9. **Ktlint/detekt** in CI.
+10. **Document source-specific caveats in code (small, factual).**
+
+---
+
+## 11) Testing strategy (required)
+
+### Unit tests
+- ranking/classification rules
+- stub builder rights behavior
+- URL canonicalization and dedupe
+- parser fixtures for each source family
+- repository logic (offline mode, alert gating, save/read preservation)
+
+### Integration tests
+- Room DAO behavior
+- repository + fake remote pipeline
+
+### UI tests
+- feed rendering
+- filters/search
+- article detail attribution + link presence
+
+### Regression gates
+- minimum coverage target for domain/data modules (example: 75%+ line coverage)
+- PR must pass lint + unit tests + build.
+
+---
+
+## 12) Observability and error handling
+
+- Structured logs by source key and stage (`fetch`, `parse`, `normalize`, `persist`).
+- Track counters:
+  - source success/failure
+  - parse failures
+  - dedupe drops
+  - empty-feed returns
+- Worker retries only for transient failures.
+- Surface partial-failure status to UI ("some sources unavailable").
+
+---
+
+## 13) Performance and reliability baseline
+
+- Parallel source fetch with bounded concurrency.
+- Timeouts per request and global refresh ceiling.
+- Incremental persistence (avoid huge in-memory lists).
+- Cache pruning policy (keep recent + saved).
+- WorkManager periodic sync with network constraint.
+
+---
+
+## 14) Security and compliance basics
+
+- No hardcoded secrets.
+- User-agent and request headers consistent and transparent.
+- Respect robots/terms and rate limits.
+- Sanitize HTML content before rendering.
+- Prefer opening untrusted content outside your own rendering engine where feasible.
+
+---
+
+## 15) Step-by-step greenfield implementation plan
+
+### Phase A — Foundation
+1. Create Android project with Compose, Room, WorkManager, Hilt, Coroutines.
+2. Set up module/package skeleton and lint/test tooling.
+3. Add CI workflow (build + test + lint).
+
+### Phase B — Domain first
+1. Implement domain models and enums (including content rights).
+2. Implement ranking/classification logic with tests.
+3. Define repository interfaces and use cases.
+
+### Phase C — Data pipeline
+1. Implement local DB entities/DAOs/mappers.
+2. Implement source registry and HTTP client.
+3. Implement parsers + normalizer + dedupe + stub builder.
+4. Implement repository and refresh flow with typed results.
+
+### Phase D — UI features
+1. Build navigation shell and top-level tabs.
+2. Build feature screens with ViewModels and use cases.
+3. Add article detail attribution + original link flow.
+
+### Phase E — Alerts and background sync
+1. Add alert threshold/topic preferences.
+2. Add WorkManager periodic sync + notification channels.
+3. Handle offline mode and partial source failure UX.
+
+### Phase F — Hardening
+1. Complete test matrix.
+2. Performance pass.
+3. Accessibility pass.
+4. Beta checklist and release candidate.
+
+---
+
+## 16) Definition of done
+
+- Same source set is live and user-toggleable.
+- Large stubs shown with attribution and canonical links for all items.
+- Rights policy enforced per source.
+- No monolithic fetcher/viewmodel classes.
+- Typed error handling and source-level diagnostics in place.
+- Automated tests cover domain/data critical paths.
+- CI gates active and passing.
+
+---
+
+## 17) Later optional work
+
+- Remove Gemini-related keywords/dependencies when you decide.
+- Add on-device article summarization layer (rights-aware input boundaries).
+- Add backend sync service if scale/performance requires it.
