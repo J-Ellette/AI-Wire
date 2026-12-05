@@ -16,6 +16,7 @@ import com.example.model.TechnicalComplexityLevel
 import com.example.model.ThemeMode
 import com.example.notifications.BreakthroughNotificationHelper
 import com.example.notifications.BreakthroughSyncWorker
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -152,7 +153,7 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     init {
         viewModelScope.launch {
-            val prefs = preferences.first()
+            val prefs = repository.preferencesFlow.first()
             if (!prefs.offlineModeEnabled) {
                 refresh(forceNetwork = false)
             }
@@ -163,14 +164,14 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     fun refresh(forceNetwork: Boolean = false) {
         if (_isRefreshing.value) return
+        _isRefreshing.value = true
         viewModelScope.launch {
-            val prefs = preferences.value
-            if (prefs.offlineModeEnabled && !forceNetwork) {
-                _statusMessage.value = "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds."
-                return@launch
-            }
-            _isRefreshing.value = true
             try {
+                val prefs = repository.preferencesFlow.first()
+                if (prefs.offlineModeEnabled && !forceNetwork) {
+                    _statusMessage.value = "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds."
+                    return@launch
+                }
                 val outcome = repository.refreshLiveNews(forceNetwork = forceNetwork)
                 if (outcome.fetchedCount > 0) {
                     val sourcesSummary = outcome.succeededSources.joinToString(", ") { it.displayName }
@@ -181,6 +182,8 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
                 } else {
                     _statusMessage.value = "Unable to reach live feeds. Showing cached offline articles."
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _statusMessage.value = "Sync interrupted (${e.message ?: "offline"}). Reading from local cache."
             } finally {
@@ -193,7 +196,7 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             _isRefreshing.value = true
             try {
-                val prefs = preferences.value
+                val prefs = repository.preferencesFlow.first()
                 if (!prefs.offlineModeEnabled) {
                     repository.refreshLiveNews(forceNetwork = false)
                 }
@@ -285,7 +288,7 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
 
     fun toggleOfflineMode() {
         viewModelScope.launch {
-            val next = !preferences.value.offlineModeEnabled
+            val next = !repository.preferencesFlow.first().offlineModeEnabled
             prefsRepo.setOfflineModeEnabled(next)
             _statusMessage.value = if (next) {
                 "Offline Reading Mode enabled. Reading strictly from local storage."
@@ -319,8 +322,8 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { prefsRepo.setAlertPriorityThreshold(threshold) }
     }
 
-    private fun syncWorkSchedule() {
-        val p = preferences.value
+    private suspend fun syncWorkSchedule() {
+        val p = repository.preferencesFlow.first()
         if (p.breakthroughAlertsEnabled || p.trendingPaperAlertsEnabled) {
             BreakthroughSyncWorker.schedulePeriodicSync(app)
         } else {

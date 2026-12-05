@@ -16,3 +16,9 @@
 local.properties
 .env
 debug.keystore
+
+# Visual Studio workspace
+.vs/
+
+# Per-session test APKs (local only, never committed)
+/distro/
