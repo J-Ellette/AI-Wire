@@ -64,7 +64,7 @@ The debug signing config needs `debug.keystore` in the repo root. It's git-ignor
 | # | Session | Depends on | Status |
 | --- | --- | --- | --- |
 | 00 | Baseline, test harness, schema export, remove Gemini | none | ✅ `distro/session_00_debug.apk` |
-| 01 | Feed parsing correctness | 00 | ☐ |
+| 01 | Feed parsing correctness | 00 | ✅ `distro/session_01_debug.apk` |
 | 02 | Alerts and background sync | 00 | ☐ |
 | 03 | Ranking honesty | 01 | ☐ |
 | 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ☐ |
@@ -129,16 +129,24 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
 
 **Files:** [LiveNewsFetcher.kt](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt), [NewsModels.kt](app/src/main/java/com/example/model/NewsModels.kt)
 
-- [ ] Keep Atom `published` and `updated` in separate variables. Prefer `published` ([:537](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L537)).
-- [ ] Replace `SimpleDateFormat` with `java.time` (`OffsetDateTime`, `DateTimeFormatter.RFC_1123_DATE_TIME`) and turn on core-library desugaring, since minSdk is 24.
-- [ ] Return `null` when a date can't be parsed, instead of "now" ([:694](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L694)). Items with no date get minimum recency and are **never** eligible for alerts.
-- [ ] Rewrite `isAiRelated` with word-boundary regexes (`\bai\b`, `\ba\.i\.`, `\bllms?\b`…). Remove or down-weight generic terms (`model`, `compute`, `algorithm`).
-- [ ] Apply the same word-boundary matching to the `InterestTopic.keywords` used in `classifyTopics`. Watch `token`, `layer`, `control`, `3d`, `chip` and `agent`.
-- [ ] arXiv: treat only `title="pdf"` links as the PDF ([:355](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L355)). Otherwise build `https://arxiv.org/pdf/<id>`.
-- [ ] Decode HTML entities completely (Jsoup `Parser.unescapeEntities`, or the full parse added in Session 06).
-- [ ] Tests: every fixture from Session 00, plus a false-positive list ("said", "email", "chair", "again") for the AI filter.
+- [x] Keep Atom `published` and `updated` in separate variables. Prefer `published` ([:537](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L537)).
+- [x] Replace `SimpleDateFormat` with `java.time` (`OffsetDateTime`, `DateTimeFormatter.RFC_1123_DATE_TIME`) and turn on core-library desugaring, since minSdk is 24.
+- [x] Return `null` when a date can't be parsed, instead of "now" ([:694](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L694)). Items with no date get minimum recency and are **never** eligible for alerts.
+- [x] Rewrite `isAiRelated` with word-boundary regexes (`\bai\b`, `\ba\.i\.`, `\bllms?\b`…). Remove or down-weight generic terms (`model`, `compute`, `algorithm`).
+- [x] Apply the same word-boundary matching to the `InterestTopic.keywords` used in `classifyTopics`. Watch `token`, `layer`, `control`, `3d`, `chip` and `agent`.
+- [x] arXiv: treat only `title="pdf"` links as the PDF ([:355](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L355)). Otherwise build `https://arxiv.org/pdf/<id>`.
+- [x] Decode HTML entities completely (Jsoup `Parser.unescapeEntities`, or the full parse added in Session 06).
+- [x] Tests: every fixture from Session 00, plus a false-positive list ("said", "email", "chair", "again") for the AI filter.
 
 **Done when:** the fixture tests pass, and an Atom item from a week ago parses with its real timestamp.
+
+**Implementation notes (Session 01):**
+
+- **Unknown dates** are stored as `FeedDates.UNKNOWN` (`0`) until Session 04 adds a nullable column. The UI shows "DATE UNKNOWN". These items sort last, get minimum recency, are never labelled breaking, and `shouldDispatchNotification` refuses them. Dates more than 48 hours in the future count as unknown too.
+- **New pure-Kotlin helpers:** `FeedDates` (java.time with desugaring), `FeedText` (Jsoup entity decoding, including double-escaped `&amp;rsquo;`), `AiRelevance` and `domain/KeywordMatcher`. A keyword matches as a whole word plus a plain plural. `stem*` matches prefixes.
+- **Topic keywords** were tightened to remove words that caused false matches (`layer`, `control`, `workflow`, `compute`, `optimization`, bare `vision`/`image`/`video`, `manipulation`). Items that match no topic now get **no topic** instead of defaulting to "LLMs", so unrelated stories no longer trigger LLM alerts.
+- `parseRssOrAtomFeed`, `parseArxivFeed` and `parseHuggingFaceDailyPapers` are `internal`, so tests can call them directly.
+- **Left for Session 03:** the ranker's `breakthroughSignals`, `deepResearchSignals` and `appliedEngineeringSignals` still use substring matching. Move them to `KeywordMatcher` there.
 
 ---
 
@@ -526,3 +534,6 @@ Recorded in Session 00. None of these fail the build.
 - **`Unable to strip the following libraries … libandroidx.graphics.path.so, libdatastore_shared_counter.so`**: AGP packages these prebuilt native libraries unstripped. It only affects APK size slightly, and only in debug.
 - **`android.util.Xml` in unit tests:** fine under Robolectric. Pure JVM tests must use `javax.xml` (as `FeedFixturesTest` does).
 - **Line endings:** `.gitattributes` keeps `gradlew` as LF so it still runs on Linux and macOS.
+- **`File google-services.json is missing`**: the google-services plugin is configured to only warn (`MissingGoogleServicesStrategy.WARN`). The app uses no Firebase services, so this is expected.
+- **`meta-data#androidx.work.WorkManagerInitializer was tagged … to remove … but no other declaration present`**: a harmless manifest-merger note from the custom WorkManager initialization in `AIWireApplication`.
+- **`SDK processing. This version only understands SDK XML versions up to 3…`**: the local SDK command-line tools are newer than AGP expects. Harmless.

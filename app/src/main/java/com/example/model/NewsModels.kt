@@ -153,52 +153,53 @@ enum class NewsCategory(val label: String) {
 enum class InterestTopic(
     val label: String,
     val subtitle: String,
+    /** Matched with [com.example.domain.KeywordMatcher]: whole words (+ plural); `stem*` for prefixes. */
     val keywords: List<String>
 ) {
     LLMS(
         label = "LLMs & Foundation Models",
         subtitle = "Frontier models, reasoning, transformers, scaling",
-        keywords = listOf("llm", "gpt", "claude", "gemini", "llama", "deepseek", "qwen", "mistral", "transformer", "reasoning", "token", "foundation model", "language model")
+        keywords = listOf("llm", "large language model", "language model", "foundation model", "frontier model", "gpt*", "chatgpt", "claude", "gemini", "llama", "deepseek", "qwen", "mistral", "transformer", "reasoning model", "context window", "pretrain*", "post-train*")
     ),
     COMPUTER_VISION(
         label = "Computer Vision",
         subtitle = "Multimodal vision, video generation, diffusion & 3D",
-        keywords = listOf("vision", "video", "image", "multimodal", "diffusion", "sora", "veo", "vlm", "segmentation", "object detection", "3d", "cs.cv")
+        keywords = listOf("computer vision", "vision model", "vision-language", "vlm*", "multimodal", "diffusion", "text-to-image", "image generat*", "image model", "video generat*", "video model", "text-to-video", "sora", "veo", "segmentation", "object detection", "3d generation", "gaussian splatting", "nerf", "cs.cv")
     ),
     NEURAL_ARCHITECTURE(
         label = "Neural Architecture",
         subtitle = "Attention mechanisms, SSM/Mamba, MoE & novel layers",
-        keywords = listOf("architecture", "attention", "mamba", "state space", "mixture of experts", "moe", "sparse", "layer", "normalization", "tokenizer", "embedding", "latent", "transformer block")
+        keywords = listOf("model architecture", "neural architecture", "attention mechanism", "self-attention", "sparse attention", "linear attention", "attention head", "mamba", "state space model", "state-space model", "ssm", "mixture of experts", "mixture-of-experts", "moe", "layer norm*", "tokenizer*", "embedding*", "latent space", "transformer block", "residual stream")
     ),
     OPEN_SOURCE(
         label = "Open Weights & Local AI",
         subtitle = "Open weights, quantization, vLLM, Hugging Face models",
-        keywords = listOf("open source", "open-source", "open weights", "open-weight", "ollama", "vllm", "gguf", "quantiz", "hugging face", "apache", "mit license", "fine-tune")
+        keywords = listOf("open source", "open-source", "open weights", "open-weight*", "ollama", "vllm", "llama.cpp", "gguf", "quantiz*", "hugging face", "apache 2.0", "apache license", "mit license", "fine-tun*", "lora", "local model", "on-device model")
     ),
     RESEARCH_PAPERS(
         label = "Deep Research (arXiv)",
         subtitle = "Benchmarks, theorems, ablations & formal preprints",
-        keywords = listOf("arxiv", "paper", "cs.ai", "cs.lg", "cs.cl", "benchmark", "ablation", "theorem", "gradient", "optimization", "compute", "scaling")
+        keywords = listOf("arxiv", "preprint", "research paper", "cs.ai", "cs.lg", "cs.cl", "benchmark", "ablation", "theorem", "gradient descent", "optimizer", "scaling law*", "peer review*", "neurips", "icml", "iclr")
     ),
     AGENTS_CODING(
         label = "AI Agents & Coding",
         subtitle = "Autonomous agents, MCP, tool use, SWE benchmarks",
-        keywords = listOf("agent", "agentic", "coding", "copilot", "swe-bench", "mcp", "tool use", "workflow", "orchestrat", "cursor", "autonomous")
+        keywords = listOf("agent", "agentic", "coding", "code generation", "copilot", "swe-bench", "mcp", "model context protocol", "tool use", "tool calling", "function calling", "orchestrat*", "cursor", "autonomous agent", "computer use")
     ),
     ROBOTICS(
         label = "Robotics & Embodied AI",
         subtitle = "World models, VLA policies, humanoids, sim-to-real",
-        keywords = listOf("robot", "embodied", "world model", "vla", "manipulation", "humanoid", "autonomous vehicle", "control")
+        keywords = listOf("robot*", "embodied", "world model", "vla", "vision-language-action", "robotic manipulation", "dexterous", "humanoid", "autonomous vehicle", "self-driving", "robotaxi", "sim-to-real")
     ),
     SAFETY_POLICY(
         label = "Safety, Ethics & Policy",
         subtitle = "Alignment, regulation, copyright, labor & interpretability",
-        keywords = listOf("safety", "alignment", "interpretability", "policy", "regulation", "copyright", "eu ai act", "governance", "red team", "hallucination", "labor", "antitrust", "accountability")
+        keywords = listOf("ai safety", "safety", "alignment", "interpretability", "policy", "regulat*", "copyright", "eu ai act", "ai act", "governance", "red team*", "hallucinat*", "labor", "antitrust", "accountability", "deepfake*", "misinformation")
     ),
     HARDWARE_GPUS(
         label = "Hardware, Chips & Infra",
         subtitle = "NVIDIA, TPUs, inference clusters, CUDA kernels",
-        keywords = listOf("gpu", "nvidia", "tpu", "cuda", "triton", "kernel", "cluster", "datacenter", "inference", "chip", "fp8", "fp4", "flops", "compute")
+        keywords = listOf("gpu", "nvidia", "tpu", "cuda", "triton", "kernel", "cluster", "datacenter", "data center", "inference", "chip", "semiconductor*", "fp8", "fp4", "flops", "hbm", "accelerator*")
     )
 }
 

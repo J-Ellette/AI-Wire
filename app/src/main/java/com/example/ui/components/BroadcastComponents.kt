@@ -779,6 +779,7 @@ private fun compactCount(n: Int): String = when {
 }
 
 fun formatRelativeTime(epochMs: Long): String {
+    if (epochMs <= 0L) return "DATE UNKNOWN" // FeedDates.UNKNOWN
     val diffMs = (System.currentTimeMillis() - epochMs).coerceAtLeast(0L)
     val mins = diffMs / 60_000L
     val hours = mins / 60L
