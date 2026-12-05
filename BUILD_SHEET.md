@@ -42,12 +42,12 @@ buildConfigField("boolean", "PERSONAL_USE", "true")
 
 ## Ground rules for every session
 
-1. Start from a clean tree on a branch named `session-NN-short-name`.
+1. Work directly on `main`, starting from a clean tree. No session branches. Commit each session as `Session NN: short name`.
 2. Done means: `./gradlew :app:testDebugUnitTest` passes (use JDK 21 for Robolectric), `./gradlew :app:assembleDebug` builds, and the app launches and refreshes on a device or emulator.
 3. Never delete saved articles. Any Room change goes through a tested migration. Destructive migration is never allowed.
 4. Publisher text follows the [build mode](#build-mode-personal-use). With `PERSONAL_USE = false`, a source whose rights are unknown shows an excerpt plus a link. In both modes: no getting around paywalls, no redistribution, no publisher text committed to the repo.
 5. No Gemini or other LLM API calls, dependencies or keys (see Session 00's guard test).
-6. Update the **Status** table below and tick the session's checkboxes in the same PR.
+6. Update the **Status** table below and tick the session's checkboxes in the same commit.
 7. **Test APK:** at the end of each session, copy `app/build/outputs/apk/debug/app-debug.apk` to `distro/session_NN_debug.apk`. `distro/` is git-ignored: APKs are never committed. Install with `adb install -r distro/session_NN_debug.apk` (or copy it to the phone) and test before starting the next session.
 
 **Build commands** (Windows, Git Bash). The repo now has a Gradle 9.3.1 wrapper:
