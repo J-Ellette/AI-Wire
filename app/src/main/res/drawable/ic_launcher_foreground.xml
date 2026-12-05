@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive icon foreground: full 108dp layer generated from NEW_AI_WIRE_ICON.png.
+     The artwork is pre-scaled so it sits inside the 66dp safe zone; do not add size/gravity here. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="92dp"
-        android:height="92dp"
-        android:drawable="@drawable/app_icon_foreground"
-        android:gravity="center" />
+    <item android:drawable="@drawable/app_icon_foreground" />
 </layer-list>

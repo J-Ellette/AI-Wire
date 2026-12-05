@@ -1,6 +1,7 @@
 package com.example.data.remote
 
 import android.util.Xml
+import com.example.BuildConfig
 import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.NewsArticle
 import com.example.model.NewsSource
@@ -19,9 +20,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
-import java.text.SimpleDateFormat
 import java.util.Locale
-import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
@@ -47,6 +46,11 @@ class LiveNewsFetcher(
         .build()
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    companion object {
+        /** Identifies the app honestly to publishers; version tracks the build. */
+        val USER_AGENT: String = "AIWire/${BuildConfig.VERSION_NAME} (Android; personal news reader)"
+    }
 
     suspend fun fetchAllSources(enabledSources: Set<NewsSource>): FetchResult = withContext(Dispatchers.IO) {
         val succeeded = mutableSetOf<NewsSource>()
@@ -254,7 +258,7 @@ class LiveNewsFetcher(
             .lowercase(Locale.US)
     }
 
-    private fun executeGet(url: String, userAgent: String = "AIWireNewsroom/2.0 (Android; Real-Time AI News)"): String {
+    private fun executeGet(url: String, userAgent: String = USER_AGENT): String {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
@@ -276,42 +280,27 @@ class LiveNewsFetcher(
                 if (xml.isBlank()) continue
                 val parsed = parseRssOrAtomFeed(xml, source, spec.outletName)
                 val filtered = parsed.filter { article ->
-                    val aiPass = !spec.aiKeywordFilter || isAiRelated(article.title, article.summary)
-                    val eventPass = !spec.filterOutEvents || !isRoutineEventListing(article.title)
+                    val aiPass = !spec.aiKeywordFilter || AiRelevance.isAiRelated(article.title, article.summary)
+                    val eventPass = !spec.filterOutEvents || !AiRelevance.isRoutineEventListing(article.title)
                     aiPass && eventPass
                 }
                 collected += filtered.take(spec.maxItems)
             } catch (_: Exception) {
-                // Keep partial feeds if one outlet endpoint is temporarily unavailable
+                // Keep partial feeds if one outlet endpoint is temporarily unavailable.
+                // Session 05 records these per-feed failures in Feed Health.
             }
         }
         return collected.distinctBy { canonicalizeUrl(it.url) }
-    }
-
-    private fun isAiRelated(title: String, summary: String): Boolean {
-        val text = "$title $summary".lowercase()
-        val keywords = listOf(
-            "ai", "artificial intelligence", "llm", "openai", "anthropic", "claude",
-            "gemini", "deepmind", "nvidia", "gpt", "neural", "machine learning",
-            "deep learning", "model", "agent", "diffusion", "robotics", "inference",
-            "algorithm", "foundation model", "generative", "compute"
-        )
-        return keywords.any { text.contains(it) }
-    }
-
-    private fun isRoutineEventListing(title: String): Boolean {
-        val lower = title.lowercase()
-        return lower.startsWith("upcoming event:") ||
-            lower.startsWith("webinar:") ||
-            lower.contains("register now") ||
-            lower.contains("seminar series:")
     }
 
     private fun fetchArxivPapers(): List<NewsArticle> {
         val url = "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.LG+OR+cat:cs.CL+OR+cat:cs.CV&sortBy=submittedDate&sortOrder=descending&max_results=16"
         val xml = executeGet(url)
         if (xml.isBlank()) return emptyList()
+        return parseArxivFeed(xml)
+    }
 
+    internal fun parseArxivFeed(xml: String): List<NewsArticle> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(StringReader(xml))
@@ -324,6 +313,7 @@ class LiveNewsFetcher(
         var title = ""
         var summary = ""
         var published = ""
+        var updated = ""
         var primaryCategory = "cs.AI"
         var pdfUrl: String? = null
         val authors = mutableListOf<String>()
@@ -340,6 +330,7 @@ class LiveNewsFetcher(
                             title = ""
                             summary = ""
                             published = ""
+                            updated = ""
                             primaryCategory = "cs.AI"
                             pdfUrl = null
                             authors.clear()
@@ -349,11 +340,12 @@ class LiveNewsFetcher(
                             parser.getAttributeValue(null, "term")?.let { primaryCategory = it }
                         }
                         "link" -> if (insideEntry) {
-                            val rel = parser.getAttributeValue(null, "rel")
+                            // Only the link titled "pdf" is the paper PDF. rel="related" also
+                            // carries DOI links, which used to be mistaken for the PDF.
                             val titleAttr = parser.getAttributeValue(null, "title")
                             val href = parser.getAttributeValue(null, "href")
-                            if (titleAttr == "pdf" || rel == "related") {
-                                if (!href.isNullOrBlank()) pdfUrl = href.replace("http://", "https://")
+                            if (titleAttr == "pdf" && !href.isNullOrBlank()) {
+                                pdfUrl = href.replace("http://", "https://")
                             }
                         }
                     }
@@ -366,6 +358,7 @@ class LiveNewsFetcher(
                             "title" -> title += text
                             "summary" -> summary += text
                             "published" -> published += text
+                            "updated" -> updated += text
                             "name" -> if (insideAuthor) authors.add(text.trim())
                         }
                     }
@@ -375,18 +368,18 @@ class LiveNewsFetcher(
                     if (tag == "author") insideAuthor = false
                     if (tag == "entry" && insideEntry) {
                         insideEntry = false
-                        val cleanTitle = cleanWhitespace(title)
-                        val cleanAbstract = cleanWhitespace(summary)
+                        val cleanTitle = FeedText.cleanWhitespace(title.replace('\n', ' '))
+                        val cleanAbstract = FeedText.cleanWhitespace(summary.replace('\n', ' '))
                         val httpsId = entryId.trim().replace("http://", "https://")
                         val arxivShortId = httpsId.substringAfter("/abs/").ifBlank { httpsId }
                         if (cleanTitle.isNotBlank() && httpsId.isNotBlank()) {
-                            val pubMs = parseIsoDate(published.trim())
+                            val pubMs = FeedDates.parse(published) ?: FeedDates.parse(updated) ?: FeedDates.UNKNOWN
                             val authorText = when {
                                 authors.isEmpty() -> "arXiv Researchers"
                                 authors.size <= 3 -> authors.joinToString(", ")
                                 else -> "${authors.take(3).joinToString(", ")} +${authors.size - 3} more"
                             }
-                            val resolvedPdf = pdfUrl ?: "https://arxiv.org/pdf/$arxivShortId.pdf"
+                            val resolvedPdf = pdfUrl ?: "https://arxiv.org/pdf/$arxivShortId"
                             val insights = buildList {
                                 add("arXiv Preprint ID: $arxivShortId")
                                 add("Primary Domain: $primaryCategory")
@@ -420,19 +413,21 @@ class LiveNewsFetcher(
         return articles
     }
 
-    private fun fetchHuggingFaceDailyPapers(): List<NewsArticle> {
-        val raw = executeGet("https://huggingface.co/api/daily_papers")
+    private fun fetchHuggingFaceDailyPapers(): List<NewsArticle> =
+        parseHuggingFaceDailyPapers(executeGet("https://huggingface.co/api/daily_papers"))
+
+    internal fun parseHuggingFaceDailyPapers(raw: String): List<NewsArticle> {
         val array = json.parseToJsonElement(raw) as? JsonArray ?: return emptyList()
         return array.take(15).mapNotNull { element ->
             val obj = element.jsonObject
             val paperObj = obj["paper"]?.jsonObject ?: obj
             val paperId = paperObj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
-            val title = cleanWhitespace(
+            val title = FeedText.cleanWhitespace(
                 obj["title"]?.jsonPrimitive?.contentOrNull
                     ?: paperObj["title"]?.jsonPrimitive?.contentOrNull
                     ?: return@mapNotNull null
             )
-            val summary = cleanWhitespace(
+            val summary = FeedText.cleanWhitespace(
                 paperObj["summary"]?.jsonPrimitive?.contentOrNull
                     ?: obj["summary"]?.jsonPrimitive?.contentOrNull
                     ?: "Community-curated trending AI research paper on Hugging Face."
@@ -466,9 +461,9 @@ class LiveNewsFetcher(
                 sourceDetail = "HF Daily Papers",
                 author = authorText,
                 url = "https://huggingface.co/papers/$paperId",
-                pdfOrRepoUrl = "https://arxiv.org/pdf/$paperId.pdf",
+                pdfOrRepoUrl = "https://arxiv.org/pdf/$paperId",
                 imageUrl = thumbnail,
-                publishedAtEpochMs = publishedAt?.let(::parseIsoDate) ?: System.currentTimeMillis(),
+                publishedAtEpochMs = FeedDates.parse(publishedAt) ?: FeedDates.UNKNOWN,
                 popularityScore = upvotes,
                 commentCount = comments,
                 forceTrendingPaper = true
@@ -476,7 +471,7 @@ class LiveNewsFetcher(
         }
     }
 
-    private fun parseRssOrAtomFeed(
+    internal fun parseRssOrAtomFeed(
         xml: String,
         source: NewsSource,
         outlet: String
@@ -492,7 +487,9 @@ class LiveNewsFetcher(
         var link = ""
         var description = ""
         var contentEncoded = ""
-        var pubDate = ""
+        // Kept apart: Atom entries usually carry BOTH, and concatenating them made every date unparseable.
+        var published = ""
+        var updated = ""
         var creator = ""
         var imageUrl: String? = null
 
@@ -507,7 +504,8 @@ class LiveNewsFetcher(
                         link = ""
                         description = ""
                         contentEncoded = ""
-                        pubDate = ""
+                        published = ""
+                        updated = ""
                         creator = ""
                         imageUrl = null
                     } else if (inItem && (currentTag == "media:content" || currentTag == "media:thumbnail" || currentTag == "enclosure")) {
@@ -523,6 +521,11 @@ class LiveNewsFetcher(
                         val rel = parser.getAttributeValue(null, "rel").orEmpty()
                         if (!href.isNullOrBlank() && (rel.isBlank() || rel == "alternate")) {
                             link = href
+                        } else if (!href.isNullOrBlank() && rel == "enclosure" && imageUrl == null &&
+                            parser.getAttributeValue(null, "type").orEmpty().startsWith("image") &&
+                            href.startsWith("https://")
+                        ) {
+                            imageUrl = href
                         }
                     }
                 }
@@ -534,7 +537,8 @@ class LiveNewsFetcher(
                             "link" -> if (link.isBlank()) link += text
                             "description", "summary" -> description += text
                             "content:encoded", "content" -> contentEncoded += text
-                            "pubdate", "published", "updated" -> pubDate += text
+                            "pubdate", "published", "dc:date", "issued" -> published += text
+                            "updated", "modified", "atom:updated" -> updated += text
                             "dc:creator", "author", "name" -> creator += text
                         }
                     }
@@ -543,17 +547,18 @@ class LiveNewsFetcher(
                     val tag = parser.name.orEmpty().lowercase()
                     if ((tag == "item" || tag == "entry") && inItem) {
                         inItem = false
-                        val cleanTitle = cleanWhitespace(stripHtml(title))
+                        val cleanTitle = FeedText.cleanWhitespace(FeedText.stripHtml(title).replace('\n', ' '))
                         val rawBody = if (contentEncoded.isNotBlank()) contentEncoded else description
                         if (imageUrl == null) {
-                            imageUrl = extractFirstImageSrc(rawBody) ?: extractFirstImageSrc(description)
+                            imageUrl = FeedText.extractFirstImageSrc(rawBody) ?: FeedText.extractFirstImageSrc(description)
                         }
-                        val cleanBody = cleanWhitespace(stripHtml(rawBody))
-                        val cleanDesc = cleanWhitespace(stripHtml(description)).ifBlank { cleanBody }
+                        val cleanBody = FeedText.cleanWhitespace(FeedText.stripHtml(rawBody))
+                        val cleanDesc = FeedText.cleanWhitespace(FeedText.stripHtml(description)).ifBlank { cleanBody }
                         val cleanLink = link.trim()
                         if (cleanTitle.isNotBlank() && cleanLink.startsWith("http")) {
-                            val pubMs = parseRssOrIsoDate(pubDate.trim())
-                            val authorText = cleanWhitespace(creator).ifBlank { "$outlet Staff" }
+                            // Prefer the original publication date; fall back to the last-updated date.
+                            val pubMs = FeedDates.parse(published) ?: FeedDates.parse(updated) ?: FeedDates.UNKNOWN
+                            val authorText = FeedText.cleanWhitespace(FeedText.decodeEntities(creator)).ifBlank { "$outlet Staff" }
                             val insights = buildList {
                                 add("Source: $outlet (${source.editorialScope})")
                                 add("Byline: $authorText")
@@ -614,7 +619,13 @@ class LiveNewsFetcher(
             commentCount = commentCount,
             publishedAtEpochMs = publishedAtEpochMs
         )
-        val tier = BreakthroughPriorityRanker.determineTier(priorityScore, source)
+        val rawTier = BreakthroughPriorityRanker.determineTier(priorityScore, source)
+        // An undated item can't be confirmed as new, so it is never labelled "breaking".
+        val tier = if (!FeedDates.isKnown(publishedAtEpochMs) && rawTier == PriorityTier.BREAKTHROUGH_CRITICAL) {
+            PriorityTier.TRENDING_HIGH
+        } else {
+            rawTier
+        }
         val words = fullContent.split(Regex("\\s+")).size
         val readTime = ceil(words / 190.0).toInt().coerceIn(1, 14)
 
@@ -642,70 +653,5 @@ class LiveNewsFetcher(
             isTrendingPaper = forceTrendingPaper || source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE,
             readTimeMinutes = readTime
         )
-    }
-
-    private fun extractFirstImageSrc(html: String): String? {
-        val match = Regex("""<img[^>]+src=["'](https://[^"']+)["']""", RegexOption.IGNORE_CASE).find(html)
-        return match?.groupValues?.getOrNull(1)
-    }
-
-    private fun stripHtml(raw: String): String {
-        return raw
-            .replace(Regex("<script[^>]*>[\\s\\S]*?</script>", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("<style[^>]*>[\\s\\S]*?</style>", RegexOption.IGNORE_CASE), " ")
-            .replace(Regex("<br\\s*/?>", RegexOption.IGNORE_CASE), "\n")
-            .replace(Regex("</p>", RegexOption.IGNORE_CASE), "\n\n")
-            .replace(Regex("<[^>]+>"), " ")
-            .replace("&amp;", "&")
-            .replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&apos;", "'")
-            .replace("&nbsp;", " ")
-            .replace("&#8217;", "'")
-            .replace("&#8220;", "\"")
-            .replace("&#8221;", "\"")
-            .replace("&#8211;", "–")
-            .replace("&#8212;", "—")
-    }
-
-    private fun cleanWhitespace(text: String): String {
-        return text.replace(Regex("[ \\t\\r]+"), " ")
-            .replace(Regex("\\n{3,}"), "\n\n")
-            .trim()
-    }
-
-    private fun parseIsoDate(raw: String): Long {
-        val patterns = listOf(
-            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-            "yyyy-MM-dd'T'HH:mm:ss'Z'",
-            "yyyy-MM-dd'T'HH:mm:ssXXX"
-        )
-        for (pattern in patterns) {
-            try {
-                val fmt = SimpleDateFormat(pattern, Locale.US).apply {
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }
-                fmt.parse(raw)?.let { return it.time }
-            } catch (_: Exception) {
-            }
-        }
-        return System.currentTimeMillis()
-    }
-
-    private fun parseRssOrIsoDate(raw: String): Long {
-        val rfcPatterns = listOf(
-            "EEE, dd MMM yyyy HH:mm:ss Z",
-            "EEE, dd MMM yyyy HH:mm:ss zzz",
-            "dd MMM yyyy HH:mm:ss Z"
-        )
-        for (pattern in rfcPatterns) {
-            try {
-                SimpleDateFormat(pattern, Locale.US).parse(raw)?.let { return it.time }
-            } catch (_: Exception) {
-            }
-        }
-        return parseIsoDate(raw)
     }
 }

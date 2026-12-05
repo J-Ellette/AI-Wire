@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): HTML entities double-escaped and inside CDATA. -->
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+  <channel>
+    <title>Entity Test Feed</title>
+    <link>https://entities.example.com</link>
+    <description>Fixture</description>
+    <item>
+      <title>It&amp;rsquo;s a &amp;ldquo;test&amp;rdquo; headline&amp;hellip;</title>
+      <link>https://entities.example.com/a</link>
+      <pubDate>Wed, 02 Dec 2026 18:00:00 -0500</pubDate>
+      <description><![CDATA[Ellipsis &#8230; em&#8212;dash &rsquo;quote&rsquo; &amp; ampersand &nbsp;nbsp &eacute;t&eacute;]]></description>
+    </item>
+  </channel>
+</rss>

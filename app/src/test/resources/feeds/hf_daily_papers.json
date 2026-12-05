@@ -1,0 +1,25 @@
+[
+  {
+    "_fixture": "Made-up fixture (BUILD_SHEET Session 00 fixture rule): HF daily_papers shape, invented values.",
+    "paper": {
+      "id": "2612.00001",
+      "title": "A Fictional Study of Sparse Attention",
+      "summary": "We present an invented method for testing.",
+      "upvotes": 87,
+      "publishedAt": "2026-12-02T18:59:59.000Z",
+      "authors": [{"name": "Ada Placeholder"}, {"name": "Ben Example"}, {"name": "Cy Fixture"}, {"name": "Dee Sample"}]
+    },
+    "title": "A Fictional Study of Sparse Attention",
+    "publishedAt": "2026-12-03T06:00:00.000Z",
+    "thumbnail": "https://cdn-thumbnails.example.co/2612.00001.png",
+    "numComments": 4
+  },
+  {
+    "paper": {
+      "id": "2612.00002",
+      "title": "Second Invented Paper",
+      "upvotes": 3
+    },
+    "numComments": 0
+  }
+]

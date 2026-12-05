@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): Atom entry with BOTH published and updated. -->
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example Research Blog</title>
+  <id>https://research.example.org/</id>
+  <updated>2026-12-03T10:00:00Z</updated>
+  <entry>
+    <title type="html">Compute trends in a fictional dataset</title>
+    <link rel="alternate" type="text/html" href="https://research.example.org/blog/compute-trends"/>
+    <link rel="enclosure" type="image/png" href="https://research.example.org/img/chart.png"/>
+    <id>https://research.example.org/blog/compute-trends</id>
+    <published>2026-11-26T08:00:00+00:00</published>
+    <updated>2026-12-03T10:00:00+00:00</updated>
+    <author><name>Alex Example</name></author>
+    <summary type="html">&lt;p&gt;Invented summary of an analysis post.&lt;/p&gt;</summary>
+    <content type="html">&lt;p&gt;Invented full body paragraph one.&lt;/p&gt;&lt;p&gt;Paragraph two.&lt;/p&gt;</content>
+  </entry>
+</feed>

@@ -21,6 +21,17 @@ android {
     versionName = "3.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+    // Personal-use build: the owner is the only user (sideloaded / internal track, never public).
+    // Enables on-device reader view for non-paywalled sources. Set to false for any shared build.
+    // See BUILD_SHEET.md → "Build mode: personal use".
+    buildConfigField("boolean", "PERSONAL_USE", "true")
+  }
+
+  sourceSets {
+    // Exported Room schemas are read by MigrationTestHelper. Robolectric unit tests only see the
+    // variant's merged assets, so schemas are added to debug assets (a few KB; never in release).
+    getByName("debug").assets.directories.add("$projectDir/schemas")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
@@ -59,6 +70,8 @@ android {
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
+    // java.time on minSdk 24 (Android 7.x) needs core library desugaring.
+    isCoreLibraryDesugaringEnabled = true
   }
   buildFeatures {
     compose = true
@@ -80,6 +93,8 @@ secrets {
 }
 
 googleServices { missingGoogleServicesStrategy = MissingGoogleServicesStrategy.WARN }
+
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 // Some unused dependencies are commented out below instead of being removed.
 // This makes it easy to add them back in the future if needed.
@@ -109,7 +124,7 @@ dependencies {
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  // implementation(libs.firebase.ai)
+  // No Gemini / LLM services in this app (BUILD_SHEET.md → Fixed constraints; NoLlmServicesTest).
   // Uncomment to use Firestore:
   // implementation(libs.firebase.firestore)
 
@@ -127,6 +142,8 @@ dependencies {
   implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.jsoup)
+  coreLibraryDesugaring(libs.desugar.jdk.libs)
   // implementation(libs.play.services.location)
   // implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
@@ -135,6 +152,7 @@ dependencies {
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  testImplementation(libs.androidx.room.testing)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)

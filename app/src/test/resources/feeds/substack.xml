@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up fixture (BUILD_SHEET Session 00 fixture rule): Substack-style RSS, full body in content:encoded. -->
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title><![CDATA[Example Newsletter]]></title>
+    <link>https://example.substack.com</link>
+    <description><![CDATA[Fixture newsletter]]></description>
+    <atom:link href="https://example.substack.com/feed" rel="self" type="application/rss+xml"/>
+    <item>
+      <title><![CDATA[Issue #400: placeholder roundup]]></title>
+      <description><![CDATA[Subtitle line for the issue.]]></description>
+      <link>https://example.substack.com/p/issue-400</link>
+      <guid isPermaLink="false">https://example.substack.com/p/issue-400</guid>
+      <dc:creator><![CDATA[Sam Fixture]]></dc:creator>
+      <pubDate>Mon, 30 Nov 2026 13:01:44 GMT</pubDate>
+      <enclosure url="https://substackcdn.example.com/image/fetch/cover.png" length="0" type="image/png"/>
+      <content:encoded><![CDATA[<p>Invented paragraph one.</p><blockquote><p>An invented quote.</p></blockquote><p>Invented paragraph two.</p>]]></content:encoded>
+    </item>
+  </channel>
+</rss>

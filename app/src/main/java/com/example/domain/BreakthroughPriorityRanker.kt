@@ -61,11 +61,17 @@ object BreakthroughPriorityRanker {
         "benchmark", "open weights", "inference", "latency", "throughput", "deployment"
     )
 
+    private val topicMatchers: Map<InterestTopic, KeywordMatcher> =
+        InterestTopic.entries.associateWith { KeywordMatcher(it.keywords) }
+
+    /**
+     * Tags an item with every [InterestTopic] whose keywords appear as whole words. Items that
+     * match nothing get a source-based fallback, or no topic at all. They are no longer forced into
+     * "LLMs", which used to route unrelated stories into LLM alerts.
+     */
     fun classifyTopics(title: String, body: String, sourceDetail: String): List<InterestTopic> {
-        val text = "$title $body $sourceDetail".lowercase()
-        val matched = InterestTopic.entries.filter { topic ->
-            topic.keywords.any { kw -> text.contains(kw) }
-        }
+        val text = "$title\n$body\n$sourceDetail"
+        val matched = InterestTopic.entries.filter { topic -> topicMatchers.getValue(topic).matches(text) }
         return if (matched.isNotEmpty()) {
             matched
         } else {
@@ -74,7 +80,7 @@ object BreakthroughPriorityRanker {
                 sourceDetail.contains("arXiv", ignoreCase = true) -> listOf(InterestTopic.RESEARCH_PAPERS)
                 sourceDetail.contains("Policy", ignoreCase = true) ||
                     sourceDetail.contains("AI Now", ignoreCase = true) -> listOf(InterestTopic.SAFETY_POLICY)
-                else -> listOf(InterestTopic.LLMS)
+                else -> emptyList()
             }
         }
     }
@@ -172,6 +178,7 @@ object BreakthroughPriorityRanker {
 
         val ageHours = ((nowEpochMs - publishedAtEpochMs).coerceAtLeast(0L)) / (1000.0 * 60.0 * 60.0)
         val recencyPts = when {
+            publishedAtEpochMs <= 0L -> 2.0 // unknown date (FeedDates.UNKNOWN): minimum recency
             ageHours <= 6.0 -> 18.0
             ageHours <= 24.0 -> 14.0
             ageHours <= 48.0 -> 9.0
@@ -228,6 +235,9 @@ object BreakthroughPriorityRanker {
         trendingPaperAlertsEnabled: Boolean,
         minimumThreshold: Int = 72
     ): Boolean {
+        // Undated items (FeedDates.UNKNOWN) can't be confirmed as new, so they never alert.
+        if (article.publishedAtEpochMs <= 0L) return false
+
         val topicMatch = subscribedTopics.isEmpty() ||
             article.matchedTopics.any { it in subscribedTopics }
         if (!topicMatch) return false
