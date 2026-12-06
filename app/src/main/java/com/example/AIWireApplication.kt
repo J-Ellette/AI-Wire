@@ -8,6 +8,11 @@ import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.LiveNewsFetcher
 import com.example.notifications.BreakthroughNotificationHelper
 import com.example.notifications.BreakthroughSyncWorker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 class AIWireApplication : Application(), Configuration.Provider {
 
@@ -33,9 +38,19 @@ class AIWireApplication : Application(), Configuration.Provider {
             articleDao = database.articleDao(),
             alertDao = database.alertDao(),
             prefsRepo = preferencesRepository,
-            fetcher = LiveNewsFetcher()
+            fetchAllSources = LiveNewsFetcher()::fetchAllSources
         )
         BreakthroughNotificationHelper.ensureChannels(this)
-        BreakthroughSyncWorker.schedulePeriodicSync(this)
+        CoroutineScope(Dispatchers.IO).launch {
+            preferencesRepository.preferencesFlow.map { it.alertsEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    if (enabled) {
+                        BreakthroughSyncWorker.schedulePeriodicSync(this@AIWireApplication)
+                    } else {
+                        BreakthroughSyncWorker.cancelPeriodicSync(this@AIWireApplication)
+                    }
+                }
+        }
     }
 }

@@ -242,15 +242,16 @@ object BreakthroughPriorityRanker {
             article.matchedTopics.any { it in subscribedTopics }
         if (!topicMatch) return false
 
-        val isBreakthroughAlert = breakthroughAlertsEnabled &&
+        if (article.isTrendingPaper) {
+            return trendingPaperAlertsEnabled &&
+                (article.source == NewsSource.ARXIV ||
+                    article.source == NewsSource.HUGGING_FACE ||
+                    article.source == NewsSource.EPOCH_AI) &&
+                article.priorityScore >= 54
+        }
+
+        return breakthroughAlertsEnabled &&
             article.source.isBreakingEligible &&
             article.priorityScore >= minimumThreshold
-        val isPaperAlert = trendingPaperAlertsEnabled &&
-            (article.source == NewsSource.ARXIV ||
-                article.source == NewsSource.HUGGING_FACE ||
-                article.source == NewsSource.EPOCH_AI) &&
-            article.priorityScore >= 54
-
-        return isBreakthroughAlert || isPaperAlert
     }
 }

@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.AIWireApplication
 import com.example.data.NewsRepository
+import com.example.data.RefreshOutcome
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
 import com.example.model.BreakthroughAlert
@@ -15,7 +16,6 @@ import com.example.model.NewsSource
 import com.example.model.TechnicalComplexityLevel
 import com.example.model.ThemeMode
 import com.example.notifications.BreakthroughNotificationHelper
-import com.example.notifications.BreakthroughSyncWorker
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -32,10 +32,17 @@ data class PersonalizedStory(
     val matchScore: Int
 )
 
-class AIWireViewModel(application: Application) : AndroidViewModel(application) {
+class AIWireViewModel internal constructor(
+    application: Application,
+    private val repository: NewsRepository
+) : AndroidViewModel(application) {
+
+    constructor(application: Application) : this(
+        application,
+        (application as AIWireApplication).newsRepository
+    )
 
     private val app = application as AIWireApplication
-    private val repository: NewsRepository = app.newsRepository
     private val prefsRepo: UserPreferencesRepository = app.preferencesRepository
 
     val preferences: StateFlow<UserPreferences> = repository.preferencesFlow
@@ -163,64 +170,54 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
     fun observeArticle(articleId: String) = repository.observeArticle(articleId)
 
     fun refresh(forceNetwork: Boolean = false) {
-        if (_isRefreshing.value) return
-        _isRefreshing.value = true
-        viewModelScope.launch {
-            try {
-                val prefs = repository.preferencesFlow.first()
-                if (prefs.offlineModeEnabled && !forceNetwork) {
-                    _statusMessage.value = "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds."
-                    return@launch
-                }
-                val outcome = repository.refreshLiveNews(forceNetwork = forceNetwork)
-                if (outcome.fetchedCount > 0) {
-                    val sourcesSummary = outcome.succeededSources.joinToString(", ") { it.displayName }
-                    _statusMessage.value = "Live Wire updated: ${outcome.fetchedCount} stories from $sourcesSummary"
-                    for (alert in outcome.newAlerts) {
-                        BreakthroughNotificationHelper.dispatchAlert(app, alert)
-                    }
-                } else {
-                    _statusMessage.value = "Unable to reach live feeds. Showing cached offline articles."
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                _statusMessage.value = "Sync interrupted (${e.message ?: "offline"}). Reading from local cache."
-            } finally {
-                _isRefreshing.value = false
+        runRefresh("Sync", forceNetwork) { outcome ->
+            for (alert in outcome.newAlerts) {
+                BreakthroughNotificationHelper.dispatchAlert(app, alert)
+            }
+            if (outcome.fetchedCount > 0) {
+                val sources = outcome.succeededSources.joinToString(", ") { it.displayName }
+                "Live Wire updated: ${outcome.fetchedCount} stories from $sources"
+            } else {
+                "Unable to reach live feeds. Showing cached offline articles."
             }
         }
     }
 
     fun scanBreakthroughsAndNotify() {
+        runRefresh("Alert scan", alertsOnly = true) { outcome ->
+            val sentCount = outcome.newAlerts.count {
+                BreakthroughNotificationHelper.dispatchAlert(app, it)
+            }
+            when {
+                sentCount > 0 -> "Dispatched $sentCount alert notification(s) to your device."
+                outcome.newAlerts.isNotEmpty() ->
+                    "New alerts logged in the Alerts tab. Grant notification permission for system push alerts."
+                outcome.succeededSources.isEmpty() -> "Unable to reach live feeds for the alert scan."
+                else -> "No new stories matched your alert rules."
+            }
+        }
+    }
+
+    private fun runRefresh(
+        operation: String,
+        forceNetwork: Boolean = false,
+        alertsOnly: Boolean = false,
+        describeOutcome: (RefreshOutcome) -> String
+    ) {
+        if (!_isRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch {
-            _isRefreshing.value = true
             try {
                 val prefs = repository.preferencesFlow.first()
-                if (!prefs.offlineModeEnabled) {
-                    repository.refreshLiveNews(forceNetwork = false)
+                _statusMessage.value = when {
+                    prefs.offlineModeEnabled && !forceNetwork ->
+                        "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds."
+                    alertsOnly && !prefs.alertsEnabled -> "Breakthrough and paper alerts are turned off."
+                    else -> describeOutcome(repository.refreshLiveNews(forceNetwork, alertsOnly))
                 }
-                val candidates = allArticles.value
-                val alertsCreated = repository.evaluateAndRecordAlerts(
-                    candidates = candidates,
-                    prefs = prefs,
-                    allowFallbackTopBreakthrough = true
-                )
-                if (alertsCreated.isNotEmpty()) {
-                    var sentCount = 0
-                    for (alert in alertsCreated) {
-                        if (BreakthroughNotificationHelper.dispatchAlert(app, alert)) {
-                            sentCount++
-                        }
-                    }
-                    _statusMessage.value = if (sentCount > 0) {
-                        "Dispatched $sentCount breakthrough notification(s) to your device."
-                    } else {
-                        "Breakthrough logged in Alerts tab. Grant notification permission for system push alerts."
-                    }
-                } else {
-                    _statusMessage.value = "All current breakthroughs have already been alerted."
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _statusMessage.value = "$operation interrupted (${e.message ?: "offline"}). Reading from local cache."
             } finally {
                 _isRefreshing.value = false
             }
@@ -307,28 +304,17 @@ class AIWireViewModel(application: Application) : AndroidViewModel(application) 
     fun setBreakthroughAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepo.setBreakthroughAlertsEnabled(enabled)
-            syncWorkSchedule()
         }
     }
 
     fun setTrendingPaperAlertsEnabled(enabled: Boolean) {
         viewModelScope.launch {
             prefsRepo.setTrendingPaperAlertsEnabled(enabled)
-            syncWorkSchedule()
         }
     }
 
     fun setAlertPriorityThreshold(threshold: Int) {
         viewModelScope.launch { prefsRepo.setAlertPriorityThreshold(threshold) }
-    }
-
-    private suspend fun syncWorkSchedule() {
-        val p = repository.preferencesFlow.first()
-        if (p.breakthroughAlertsEnabled || p.trendingPaperAlertsEnabled) {
-            BreakthroughSyncWorker.schedulePeriodicSync(app)
-        } else {
-            BreakthroughSyncWorker.cancelPeriodicSync(app)
-        }
     }
 
     fun toggleFeedTopic(topic: InterestTopic) {

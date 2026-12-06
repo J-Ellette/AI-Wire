@@ -9,7 +9,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.example.AIWireApplication
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 class BreakthroughSyncWorker(
@@ -19,17 +19,14 @@ class BreakthroughSyncWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? AIWireApplication ?: return Result.failure()
-        val prefs = app.preferencesRepository.preferencesFlow.first()
-        if (prefs.offlineModeEnabled) {
-            return Result.success()
-        }
-
         return try {
-            val outcome = app.newsRepository.refreshLiveNews(forceNetwork = false)
+            val outcome = app.newsRepository.refreshLiveNews(alertsOnly = true)
             for (alert in outcome.newAlerts) {
                 BreakthroughNotificationHelper.dispatchAlert(applicationContext, alert)
             }
             Result.success()
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             Result.retry()
         }

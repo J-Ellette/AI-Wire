@@ -77,7 +77,7 @@ interface AlertDao {
     suspend fun getAlertedArticleIds(): List<String>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insertAlert(alert: BreakthroughAlertEntity)
+    suspend fun insertAlerts(alerts: List<BreakthroughAlertEntity>)
 
     @Query("UPDATE breakthrough_alerts SET isRead = 1 WHERE id = :alertId")
     suspend fun markRead(alertId: String)

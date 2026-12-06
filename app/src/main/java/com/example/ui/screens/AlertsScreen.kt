@@ -226,20 +226,14 @@ fun AlertsScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
                     Button(
-                        onClick = {
-                            if (!hasPermission && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            } else {
-                                onScanAndNotifyNow()
-                            }
-                        },
+                        onClick = onScanAndNotifyNow,
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("scan_notify_now_button")
                     ) {
                         Icon(Icons.Filled.NotificationsActive, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Scan Live & Dispatch Breakthrough Alert")
+                        Text("Scan live feeds for alerts")
                     }
                 }
             }
@@ -284,12 +278,12 @@ fun AlertsScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "No breakthrough alerts dispatched yet",
+                            text = "No alerts yet",
                             style = MaterialTheme.typography.titleMedium
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Background sync checks every 2 hours, or tap 'Scan Live & Dispatch Breakthrough Alert' above.",
+                            text = "Background sync checks every 2 hours while alerts are enabled.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

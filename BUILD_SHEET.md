@@ -65,7 +65,7 @@ The debug signing config needs `debug.keystore` in the repo root. It's git-ignor
 | --- | --- | --- | --- |
 | 00 | Baseline, test harness, schema export, remove Gemini | none | ✅ `distro/session_00_debug.apk` |
 | 01 | Feed parsing correctness | 00 | ✅ `distro/session_01_debug.apk` |
-| 02 | Alerts and background sync | 00 | ☐ |
+| 02 | Alerts and background sync | 00 | ✅ `distro/session_02_debug.apk` |
 | 03 | Ranking honesty | 01 | ☐ |
 | 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ☐ |
 | 05 | Feed health and HTTP efficiency | 04 | ☐ |
@@ -156,11 +156,11 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
 
 **Files:** [AIWireApplication.kt](app/src/main/java/com/example/AIWireApplication.kt), [AIWireViewModel.kt](app/src/main/java/com/example/ui/AIWireViewModel.kt), [NewsRepository.kt](app/src/main/java/com/example/data/NewsRepository.kt), [BreakthroughSyncWorker.kt](app/src/main/java/com/example/notifications/BreakthroughSyncWorker.kt)
 
-- [ ] `Application.onCreate` schedules the worker only when breakthrough or paper alerts are on ([:39](app/src/main/java/com/example/AIWireApplication.kt#L39)).
-- [ ] `scanBreakthroughsAndNotify`: honour the `_isRefreshing` guard, catch errors (rethrow `CancellationException`), and show the error to the user ([:195](app/src/main/java/com/example/ui/AIWireViewModel.kt#L195)).
-- [ ] Remove the fallback "top story" push ([:207](app/src/main/java/com/example/ui/AIWireViewModel.kt#L207)). If you want it, show it in the Alerts tab only, labelled "Top story right now", with no system notification.
-- [ ] Evaluate alerts against **fresh** fetch results, not the stale `allArticles.value` snapshot.
-- [ ] Unit tests covering: thresholds, topic filters, the source's `isBreakingEligible`, already-alerted IDs, offline mode, alerts turned off, and two refreshes running at once.
+- [x] `Application.onCreate` schedules the worker only when breakthrough or paper alerts are on ([:39](app/src/main/java/com/example/AIWireApplication.kt#L39)).
+- [x] `scanBreakthroughsAndNotify`: honour the `_isRefreshing` guard, catch errors (rethrow `CancellationException`), and show the error to the user ([:195](app/src/main/java/com/example/ui/AIWireViewModel.kt#L195)).
+- [x] Remove the fallback "top story" push ([:207](app/src/main/java/com/example/ui/AIWireViewModel.kt#L207)). If you want it, show it in the Alerts tab only, labelled "Top story right now", with no system notification.
+- [x] Evaluate alerts against **fresh** fetch results, not the stale `allArticles.value` snapshot.
+- [x] Unit tests covering: thresholds, topic filters, the source's `isBreakingEligible`, already-alerted IDs, offline mode, alerts turned off, and two refreshes running at once.
 
 **Done when:** turning both alert types off cancels the worker even after an app restart, and every rule above has a passing test.
 

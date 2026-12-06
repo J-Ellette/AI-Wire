@@ -6,7 +6,7 @@ import com.example.data.local.ArticleEntity
 import com.example.data.local.BreakthroughAlertEntity
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
-import com.example.data.remote.LiveNewsFetcher
+import com.example.data.remote.FetchResult
 import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.BreakthroughAlert
 import com.example.model.NewsArticle
@@ -14,6 +14,8 @@ import com.example.model.NewsSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 data class RefreshOutcome(
@@ -27,8 +29,10 @@ class NewsRepository(
     private val articleDao: ArticleDao,
     private val alertDao: AlertDao,
     private val prefsRepo: UserPreferencesRepository,
-    private val fetcher: LiveNewsFetcher
+    private val fetchAllSources: suspend (Set<NewsSource>) -> FetchResult
 ) {
+    private val refreshMutex = Mutex()
+
     val allArticlesFlow: Flow<List<NewsArticle>> = articleDao.observeAllArticles()
         .map { list -> list.map { it.toDomain() } }
 
@@ -45,19 +49,17 @@ class NewsRepository(
     fun observeArticle(articleId: String): Flow<NewsArticle?> =
         articleDao.observeArticleById(articleId).map { it?.toDomain() }
 
-    suspend fun refreshLiveNews(forceNetwork: Boolean = false): RefreshOutcome {
-        articleDao.deleteArticlesNotInSources(NewsSource.entries.map { it.name })
-        val prefs = prefsRepo.preferencesFlow.first()
-        if (prefs.offlineModeEnabled && !forceNetwork) {
-            return RefreshOutcome(
-                fetchedCount = 0,
-                succeededSources = emptySet(),
-                failedSources = emptyMap(),
-                newAlerts = emptyList()
-            )
+    suspend fun refreshLiveNews(
+        forceNetwork: Boolean = false,
+        alertsOnly: Boolean = false
+    ): RefreshOutcome = refreshMutex.withLock {
+        val prefs = preferencesFlow.first()
+        if ((prefs.offlineModeEnabled && !forceNetwork) || (alertsOnly && !prefs.alertsEnabled)) {
+            return@withLock RefreshOutcome(0, emptySet(), emptyMap(), emptyList())
         }
 
-        val result = fetcher.fetchAllSources(prefs.enabledSources)
+        articleDao.deleteArticlesNotInSources(NewsSource.entries.map { it.name })
+        val result = fetchAllSources(prefs.enabledSources)
         if (result.articles.isNotEmpty()) {
             val entities = result.articles.map { ArticleEntity.fromDomain(it) }
             articleDao.upsertPreservingUserFlags(entities)
@@ -65,8 +67,8 @@ class NewsRepository(
             articleDao.pruneExpiredCache(weekAgo)
         }
 
-        val newAlerts = evaluateAndRecordAlerts(result.articles, prefs)
-        return RefreshOutcome(
+        val newAlerts = evaluateAndRecordAlerts(result.articles, preferencesFlow.first())
+        RefreshOutcome(
             fetchedCount = result.articles.size,
             succeededSources = result.succeededSources,
             failedSources = result.failedSources,
@@ -74,17 +76,17 @@ class NewsRepository(
         )
     }
 
-    suspend fun evaluateAndRecordAlerts(
+    private suspend fun evaluateAndRecordAlerts(
         candidates: List<NewsArticle>,
-        prefs: UserPreferences,
-        allowFallbackTopBreakthrough: Boolean = false
+        prefs: UserPreferences
     ): List<BreakthroughAlert> {
-        if (!prefs.breakthroughAlertsEnabled && !prefs.trendingPaperAlertsEnabled) {
+        if (prefs.offlineModeEnabled || !prefs.alertsEnabled) {
             return emptyList()
         }
         val alreadyAlertedIds = alertDao.getAlertedArticleIds().toHashSet()
         val matching = candidates
-            .filter { it.id !in alreadyAlertedIds }
+            .distinctBy { it.id }
+            .filter { it.id !in alreadyAlertedIds && it.source in prefs.enabledSources }
             .filter { article ->
                 BreakthroughPriorityRanker.shouldDispatchNotification(
                     article = article,
@@ -97,17 +99,7 @@ class NewsRepository(
             .sortedByDescending { it.priorityScore }
             .take(3)
 
-        val chosen = if (matching.isNotEmpty()) {
-            matching
-        } else if (allowFallbackTopBreakthrough && candidates.isNotEmpty()) {
-            listOfNotNull(
-                candidates.sortedByDescending { it.priorityScore }.firstOrNull()
-            )
-        } else {
-            emptyList()
-        }
-
-        val generated = chosen.map { article ->
+        val alerts = matching.map { article ->
             val alertType = if (article.isTrendingPaper) "TRENDING PAPER" else "MAJOR BREAKTHROUGH"
             val matchedLabels = article.matchedTopics
                 .filter { it in prefs.subscribedAlertTopics || prefs.subscribedAlertTopics.isEmpty() }
@@ -115,7 +107,7 @@ class NewsRepository(
                 .take(2)
                 .joinToString(" • ") { it.label }
 
-            val alert = BreakthroughAlert(
+            BreakthroughAlert(
                 id = UUID.randomUUID().toString(),
                 articleId = article.id,
                 title = article.title,
@@ -127,10 +119,11 @@ class NewsRepository(
                 triggeredAtEpochMs = System.currentTimeMillis(),
                 isRead = false
             )
-            alertDao.insertAlert(BreakthroughAlertEntity.fromDomain(alert))
-            alert
         }
-        return generated
+        if (alerts.isNotEmpty()) {
+            alertDao.insertAlerts(alerts.map(BreakthroughAlertEntity::fromDomain))
+        }
+        return alerts
     }
 
     suspend fun toggleSaveOffline(articleId: String, currentlySaved: Boolean) {

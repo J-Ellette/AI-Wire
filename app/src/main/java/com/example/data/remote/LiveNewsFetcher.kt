@@ -6,6 +6,7 @@ import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.NewsArticle
 import com.example.model.NewsSource
 import com.example.model.PriorityTier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
@@ -225,6 +226,8 @@ class LiveNewsFetcher(
                     } else {
                         failed[source] = "No recent items returned"
                     }
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     failed[source] = e.message ?: "Network error"
                 }

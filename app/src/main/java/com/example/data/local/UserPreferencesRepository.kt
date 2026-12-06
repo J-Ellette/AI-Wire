@@ -40,7 +40,10 @@ data class UserPreferences(
         InterestTopic.NEURAL_ARCHITECTURE
     ),
     val hasCustomizedInterests: Boolean = false
-)
+) {
+    val alertsEnabled: Boolean
+        get() = breakthroughAlertsEnabled || trendingPaperAlertsEnabled
+}
 
 class UserPreferencesRepository(private val context: Context) {
 
