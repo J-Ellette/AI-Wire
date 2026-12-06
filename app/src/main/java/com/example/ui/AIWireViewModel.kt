@@ -174,12 +174,8 @@ class AIWireViewModel internal constructor(
             for (alert in outcome.newAlerts) {
                 BreakthroughNotificationHelper.dispatchAlert(app, alert)
             }
-            if (outcome.fetchedCount > 0) {
-                val sources = outcome.succeededSources.joinToString(", ") { it.displayName }
-                "Live Wire updated: ${outcome.fetchedCount} stories from $sources"
-            } else {
-                "Unable to reach live feeds. Showing cached offline articles."
-            }
+            if (outcome.fetchedCount > 0) null
+            else "Unable to reach live feeds. Showing cached offline articles."
         }
     }
 
@@ -202,7 +198,7 @@ class AIWireViewModel internal constructor(
         operation: String,
         forceNetwork: Boolean = false,
         alertsOnly: Boolean = false,
-        describeOutcome: (RefreshOutcome) -> String
+        describeOutcome: (RefreshOutcome) -> String?
     ) {
         if (!_isRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch {

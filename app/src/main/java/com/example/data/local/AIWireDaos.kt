@@ -46,7 +46,7 @@ interface ArticleDao {
     @Query("DELETE FROM articles WHERE isSavedOffline = 0")
     suspend fun clearNonSavedCache()
 
-    @Query("DELETE FROM articles WHERE sourceName NOT IN (:validSources)")
+    @Query("DELETE FROM articles WHERE isSavedOffline = 0 AND sourceName NOT IN (:validSources)")
     suspend fun deleteArticlesNotInSources(validSources: List<String>)
 
     @Transaction

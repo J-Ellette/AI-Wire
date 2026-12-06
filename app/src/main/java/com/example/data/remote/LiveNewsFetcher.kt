@@ -2,7 +2,10 @@ package com.example.data.remote
 
 import android.util.Xml
 import com.example.BuildConfig
+import com.example.data.canonicalizeArticleUrl
+import com.example.data.stableArticleId
 import com.example.domain.BreakthroughPriorityRanker
+import com.example.model.ContentType
 import com.example.model.NewsArticle
 import com.example.model.NewsSource
 import com.example.model.PriorityTier
@@ -21,7 +24,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
-import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
@@ -236,7 +238,7 @@ class LiveNewsFetcher(
 
         // Deduplicate both by canonical URL and by ID per BUILD_SHEET integration checklist
         val deduped = collected
-            .distinctBy { canonicalizeUrl(it.url) }
+            .distinctBy { it.canonicalUrl }
             .distinctBy { it.id }
             .sortedWith(
                 compareByDescending<NewsArticle> { it.isBreaking }
@@ -249,16 +251,6 @@ class LiveNewsFetcher(
             succeededSources = succeeded,
             failedSources = failed
         )
-    }
-
-    private fun canonicalizeUrl(raw: String): String {
-        return raw.trim()
-            .replace("http://", "https://")
-            .substringBefore("#")
-            .substringBefore("?utm_")
-            .substringBefore("&utm_")
-            .trimEnd('/')
-            .lowercase(Locale.US)
     }
 
     private fun executeGet(url: String, userAgent: String = USER_AGENT): String {
@@ -293,7 +285,7 @@ class LiveNewsFetcher(
                 // Session 05 records these per-feed failures in Feed Health.
             }
         }
-        return collected.distinctBy { canonicalizeUrl(it.url) }
+        return collected.distinctBy { it.canonicalUrl }
     }
 
     private fun fetchArxivPapers(): List<NewsArticle> {
@@ -390,7 +382,6 @@ class LiveNewsFetcher(
                                 add("Full PDF & abstract cached for offline verification")
                             }
                             articles += buildStandardizedArticle(
-                                rawId = arxivShortId,
                                 title = cleanTitle,
                                 summary = cleanAbstract.take(220).let { if (cleanAbstract.length > 220) "$it…" else it },
                                 fullContent = "Abstract:\n\n$cleanAbstract\n\nAuthors: $authorText\nPrimary arXiv Category: $primaryCategory",
@@ -401,7 +392,9 @@ class LiveNewsFetcher(
                                 url = httpsId,
                                 pdfOrRepoUrl = resolvedPdf,
                                 imageUrl = null,
-                                publishedAtEpochMs = pubMs
+                                publishedAtEpochMs = pubMs,
+                                contentType = ContentType.ABSTRACT,
+                                bylineKnown = authors.any { it.isNotBlank() }
                             )
                         }
                     }
@@ -452,7 +445,6 @@ class LiveNewsFetcher(
             }
 
             buildStandardizedArticle(
-                rawId = "hf_$paperId",
                 title = title,
                 summary = summary.take(220).let { if (summary.length > 220) "$it…" else it },
                 fullContent = "Research Summary:\n\n$summary\n\nAuthors: $authorText\nCommunity Upvotes: $upvotes",
@@ -464,6 +456,8 @@ class LiveNewsFetcher(
                 pdfOrRepoUrl = "https://arxiv.org/pdf/$paperId",
                 imageUrl = thumbnail,
                 publishedAtEpochMs = FeedDates.parse(publishedAt) ?: FeedDates.UNKNOWN,
+                contentType = ContentType.ABSTRACT,
+                bylineKnown = authorsList.any { it.isNotBlank() },
                 huggingFaceUpvotes = upvotes,
                 commentCount = comments
             )
@@ -557,14 +551,14 @@ class LiveNewsFetcher(
                         if (cleanTitle.isNotBlank() && cleanLink.startsWith("http")) {
                             // Prefer the original publication date; fall back to the last-updated date.
                             val pubMs = FeedDates.parse(published) ?: FeedDates.parse(updated) ?: FeedDates.UNKNOWN
-                            val authorText = FeedText.cleanWhitespace(FeedText.decodeEntities(creator)).ifBlank { "$outlet Staff" }
+                            val byline = FeedText.cleanWhitespace(FeedText.decodeEntities(creator))
+                            val authorText = byline.ifBlank { "$outlet Staff" }
                             val insights = buildList {
                                 add("Source: $outlet (${source.editorialScope})")
                                 add("Byline: $authorText")
                                 add("Full editorial digest cached for offline reading")
                             }
                             results += buildStandardizedArticle(
-                                rawId = "news_${source.name}_${outlet}_${cleanLink.hashCode()}",
                                 title = cleanTitle,
                                 summary = cleanDesc.take(220).let { if (cleanDesc.length > 220) "$it…" else it },
                                 fullContent = cleanBody.ifBlank { cleanDesc },
@@ -575,7 +569,9 @@ class LiveNewsFetcher(
                                 url = cleanLink,
                                 pdfOrRepoUrl = null,
                                 imageUrl = imageUrl,
-                                publishedAtEpochMs = pubMs
+                                publishedAtEpochMs = pubMs,
+                                contentType = if (contentEncoded.isNotBlank()) ContentType.FEED_BODY else ContentType.EXCERPT,
+                                bylineKnown = byline.isNotBlank()
                             )
                         }
                     }
@@ -588,7 +584,6 @@ class LiveNewsFetcher(
     }
 
     private fun buildStandardizedArticle(
-        rawId: String,
         title: String,
         summary: String,
         fullContent: String,
@@ -600,6 +595,8 @@ class LiveNewsFetcher(
         pdfOrRepoUrl: String?,
         imageUrl: String?,
         publishedAtEpochMs: Long,
+        contentType: ContentType,
+        bylineKnown: Boolean,
         huggingFaceUpvotes: Int = 0,
         commentCount: Int = 0
     ): NewsArticle {
@@ -626,8 +623,9 @@ class LiveNewsFetcher(
         val words = fullContent.split(Regex("\\s+")).size
         val readTime = ceil(words / 190.0).toInt().coerceIn(1, 14)
 
+        val canonicalUrl = canonicalizeArticleUrl(url)
         return NewsArticle(
-            id = "${source.name}_${rawId.hashCode().toUInt()}",
+            id = stableArticleId(source.name, canonicalUrl),
             title = title,
             summary = summary,
             fullContent = fullContent,
@@ -649,7 +647,10 @@ class LiveNewsFetcher(
             isBreaking = tier == PriorityTier.BREAKTHROUGH_CRITICAL,
             isTrendingPaper = source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE,
             readTimeMinutes = readTime,
-            cachedAtEpochMs = rankedAt
+            cachedAtEpochMs = rankedAt,
+            contentType = contentType,
+            canonicalUrl = canonicalUrl,
+            bylineKnown = bylineKnown
         )
     }
 }

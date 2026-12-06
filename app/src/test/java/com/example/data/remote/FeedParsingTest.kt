@@ -1,7 +1,9 @@
 package com.example.data.remote
 
 import com.example.data.local.ArticleEntity
+import com.example.data.stableArticleId
 import com.example.domain.BreakthroughPriorityRanker
+import com.example.model.ContentType
 import com.example.model.NewsSource
 import com.example.model.PriorityTier
 import org.junit.Assert.assertEquals
@@ -34,6 +36,9 @@ class FeedParsingTest {
         val first = items[0]
         assertEquals("Example Lab releases an open-weights reasoning model", first.title)
         assertEquals("Jordan Placeholder", first.author)
+        assertTrue(first.bylineKnown)
+        assertEquals(ContentType.FEED_BODY, first.contentType)
+        assertEquals(stableArticleId(first.source.name, first.canonicalUrl), first.id)
         assertEquals(ms("2026-12-01T14:30:00Z"), first.publishedAtEpochMs)
         assertEquals("https://cdn.example.com/hero.jpg", first.imageUrl)
         assertTrue(first.fullContent.contains("First paragraph of invented body text."))
@@ -41,6 +46,7 @@ class FeedParsingTest {
 
         val second = items[1]
         assertEquals(ms("2026-12-01T09:05:00Z"), second.publishedAtEpochMs)
+        assertFalse(second.bylineKnown)
         assertEquals("Example AI Staff", second.author) // Session 06 replaces this with "Byline unavailable"
     }
 
@@ -124,6 +130,9 @@ class FeedParsingTest {
         assertEquals("https://arxiv.org/pdf/2612.00001v1", first.pdfOrRepoUrl)
         assertEquals("Ada Placeholder, Ben Example, Cy Fixture +1 more", first.author)
         assertEquals("arXiv cs.LG", first.sourceDetail)
+        assertEquals(ContentType.ABSTRACT, first.contentType)
+        assertTrue(first.bylineKnown)
+        assertEquals(stableArticleId(first.source.name, first.canonicalUrl), first.id)
         assertEquals(ms("2026-12-02T18:59:59Z"), first.publishedAtEpochMs)
         assertFalse(first.summary.contains("  "))
 
@@ -139,6 +148,8 @@ class FeedParsingTest {
         assertEquals(ms("2026-12-03T06:00:00Z"), papers[0].publishedAtEpochMs)
         assertEquals(87, papers[0].huggingFaceUpvotes)
         val paper = papers[0]
+        assertEquals(ContentType.ABSTRACT, paper.contentType)
+        assertEquals(stableArticleId(paper.source.name, paper.canonicalUrl), paper.id)
         val explanation = BreakthroughPriorityRanker.explainRank(
             source = paper.source,
             title = paper.title,

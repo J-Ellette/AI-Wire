@@ -67,7 +67,7 @@ The debug signing config needs `debug.keystore` in the repo root. It's git-ignor
 | 01 | Feed parsing correctness | 00 | ✅ `distro/session_01_debug.apk` |
 | 02 | Alerts and background sync | 00 | ✅ `distro/session_02_debug.apk` |
 | 03 | Ranking honesty | 01 | ✅ `distro/session_03_debug.apk` |
-| 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ☐ |
+| 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ✅ `distro/session_04_debug.apk` |
 | 05 | Feed health and HTTP efficiency | 04 | ☐ |
 | 06 | Accurate reader: labels, structure, attribution | 04 | ☐ |
 | 07 | Data-driven source registry and rights policy | 04 | ☐ |
@@ -191,9 +191,9 @@ The regression suite uses paraphrases of real announcements and synthetic headli
 
 **Files:** [ArticleEntities.kt](app/src/main/java/com/example/data/local/ArticleEntities.kt), [AIWireDaos.kt](app/src/main/java/com/example/data/local/AIWireDaos.kt), [AIWireDatabase.kt](app/src/main/java/com/example/data/local/AIWireDatabase.kt), [NewsModels.kt](app/src/main/java/com/example/model/NewsModels.kt), [LiveNewsFetcher.kt](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt)
 
-- [ ] New article ID = SHA-256 of `source + canonicalUrl`, truncated to hex. This replaces the double `String.hashCode()` ([:622](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L622)).
-- [ ] Canonicalization: strip only known tracking parameters (`utm_*`, `fbclid`, `gclid`, `ref`), keep meaningful query parameters, and lowercase the host only (not the path). Add tests.
-- [ ] New columns, added in v1 → v2:
+- [x] New article ID = SHA-256 of `source + canonicalUrl`, truncated to hex. This replaces the double `String.hashCode()` ([:622](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L622)).
+- [x] Canonicalization: strip only known tracking parameters (`utm_*`, `fbclid`, `gclid`, `ref`), keep meaningful query parameters, and lowercase the host only (not the path). Add tests.
+- [x] New columns, added in v1 → v2:
 
   ```text
   contentType        TEXT  -- EXCERPT | FEED_BODY | ABSTRACT | READER_VIEW | LICENSED_FULL
@@ -208,10 +208,12 @@ The regression suite uses paraphrases of real announcements and synthetic headli
   retrievedAt        INT
   ```
 
-- [ ] Write a hand-written `Migration(1, 2)`. Old rows get `contentType = EXCERPT`. **Remap the old IDs to the new ones** for saved/read flags and for `breakthrough_alerts.articleId`.
-- [ ] Add a unique index on `breakthrough_alerts(articleId, alertType)`.
-- [ ] Migration test: seed v1 with saved, read and alerted rows. After migrating, all of them must still be present and linked.
-- [ ] Remove the successful refresh popup that lists updated sources in [AIWireViewModel.kt](app/src/main/java/com/example/ui/AIWireViewModel.kt). Pull-to-refresh still shows progress, and refresh errors still appear.
+- [x] Write a hand-written `Migration(1, 2)`. Old rows get `contentType = EXCERPT`. **Remap the old IDs to the new ones** for saved/read flags and for `breakthrough_alerts.articleId`.
+- [x] Add a unique index on `breakthrough_alerts(articleId, alertType)`.
+- [x] Migration test: seed v1 with saved, read and alerted rows. After migrating, all of them must still be present and linked.
+- [x] Remove the successful refresh popup that lists updated sources in [AIWireViewModel.kt](app/src/main/java/com/example/ui/AIWireViewModel.kt). Pull-to-refresh still shows progress, and refresh errors still appear.
+
+The migration merges duplicate URLs within the same source, preferring a saved copy and preserving both saved and read flags. Alerts with an article still in the cache are relinked to its new ID.
 
 **Done when:** the migration test passes, and a debug build installed over a v1 install keeps its Saved library.
 

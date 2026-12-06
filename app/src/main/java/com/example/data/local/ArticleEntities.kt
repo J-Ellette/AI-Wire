@@ -1,8 +1,11 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.example.model.BreakthroughAlert
+import com.example.model.ContentType
 import com.example.model.InterestTopic
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
@@ -36,7 +39,17 @@ data class ArticleEntity(
     val readTimeMinutes: Int,
     val isSavedOffline: Boolean,
     val isRead: Boolean,
-    val cachedAtEpochMs: Long
+    val cachedAtEpochMs: Long,
+    @ColumnInfo(defaultValue = "'EXCERPT'") val contentType: String,
+    val contentHtml: String?,
+    @ColumnInfo(defaultValue = "''") val canonicalUrl: String,
+    @ColumnInfo(defaultValue = "0") val bylineKnown: Boolean,
+    val licenseId: String?,
+    val licenseUrl: String?,
+    val attributionText: String?,
+    val rightsCheckedAt: Long?,
+    val rightsExpiresAt: Long?,
+    @ColumnInfo(defaultValue = "0") val retrievedAt: Long
 ) {
     fun toDomain(): NewsArticle {
         val source = runCatching { NewsSource.valueOf(sourceName) }.getOrDefault(NewsSource.TECHCRUNCH)
@@ -79,7 +92,17 @@ data class ArticleEntity(
             readTimeMinutes = readTimeMinutes,
             isSavedOffline = isSavedOffline,
             isRead = isRead,
-            cachedAtEpochMs = cachedAtEpochMs
+            cachedAtEpochMs = cachedAtEpochMs,
+            contentType = ContentType.entries.firstOrNull { it.name == contentType } ?: ContentType.EXCERPT,
+            contentHtml = contentHtml,
+            canonicalUrl = canonicalUrl,
+            bylineKnown = bylineKnown,
+            licenseId = licenseId,
+            licenseUrl = licenseUrl,
+            attributionText = attributionText,
+            rightsCheckedAt = rightsCheckedAt,
+            rightsExpiresAt = rightsExpiresAt,
+            retrievedAt = retrievedAt
         )
     }
 
@@ -109,12 +132,25 @@ data class ArticleEntity(
             readTimeMinutes = article.readTimeMinutes,
             isSavedOffline = article.isSavedOffline,
             isRead = article.isRead,
-            cachedAtEpochMs = article.cachedAtEpochMs
+            cachedAtEpochMs = article.cachedAtEpochMs,
+            contentType = article.contentType.name,
+            contentHtml = article.contentHtml,
+            canonicalUrl = article.canonicalUrl,
+            bylineKnown = article.bylineKnown,
+            licenseId = article.licenseId,
+            licenseUrl = article.licenseUrl,
+            attributionText = article.attributionText,
+            rightsCheckedAt = article.rightsCheckedAt,
+            rightsExpiresAt = article.rightsExpiresAt,
+            retrievedAt = article.retrievedAt
         )
     }
 }
 
-@Entity(tableName = "breakthrough_alerts")
+@Entity(
+    tableName = "breakthrough_alerts",
+    indices = [Index(value = ["articleId", "alertType"], unique = true)]
+)
 data class BreakthroughAlertEntity(
     @PrimaryKey val id: String,
     val articleId: String,

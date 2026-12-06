@@ -203,6 +203,14 @@ enum class InterestTopic(
     )
 }
 
+enum class ContentType {
+    EXCERPT,
+    FEED_BODY,
+    ABSTRACT,
+    READER_VIEW,
+    LICENSED_FULL
+}
+
 data class NewsArticle(
     val id: String,
     val title: String,
@@ -228,7 +236,17 @@ data class NewsArticle(
     val readTimeMinutes: Int,
     val isSavedOffline: Boolean = false,
     val isRead: Boolean = false,
-    val cachedAtEpochMs: Long = System.currentTimeMillis()
+    val cachedAtEpochMs: Long = System.currentTimeMillis(),
+    val contentType: ContentType = ContentType.EXCERPT,
+    val contentHtml: String? = null,
+    val canonicalUrl: String = url,
+    val bylineKnown: Boolean = false,
+    val licenseId: String? = null,
+    val licenseUrl: String? = null,
+    val attributionText: String? = null,
+    val rightsCheckedAt: Long? = null,
+    val rightsExpiresAt: Long? = null,
+    val retrievedAt: Long = cachedAtEpochMs
 )
 
 data class BreakthroughAlert(

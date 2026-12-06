@@ -7,7 +7,7 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [ArticleEntity::class, BreakthroughAlertEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AIWireDatabase : RoomDatabase() {
@@ -24,7 +24,10 @@ abstract class AIWireDatabase : RoomDatabase() {
                     context.applicationContext,
                     AIWireDatabase::class.java,
                     "ai_wire_newsroom.db"
-                ).build().also { instance = it }
+                )
+                    .addMigrations(MIGRATION_1_2)
+                    .build()
+                    .also { instance = it }
             }
         }
     }

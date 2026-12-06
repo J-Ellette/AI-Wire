@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -182,6 +183,44 @@ class AlertRefreshTest {
                 viewModel.isRefreshing.first { !it }
                 assertFalse(viewModel.isRefreshing.value)
                 assertEquals(2, calls)
+            }
+        } finally {
+            viewModel.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `refresh is silent when successful and still reports failures`() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        val repository = repository {
+            if (++calls == 1) {
+                entered.complete(Unit)
+                release.await()
+                result(listOf(story("fresh", score = 40)))
+            } else {
+                result(emptyList())
+            }
+        }
+        val viewModel = AIWireViewModel(app, repository)
+        try {
+            withTimeout(5_000) {
+                entered.await()
+                assertTrue(viewModel.isRefreshing.value)
+                release.complete(Unit)
+                viewModel.isRefreshing.first { !it }
+                assertNull(viewModel.statusMessage.value)
+                assertEquals("fresh", repository.allArticlesFlow.first().single().id)
+
+                viewModel.refresh()
+                assertEquals(
+                    "Unable to reach live feeds. Showing cached offline articles.",
+                    viewModel.statusMessage.first { it != null }
+                )
             }
         } finally {
             viewModel.viewModelScope.cancel()
