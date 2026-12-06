@@ -219,7 +219,7 @@ data class NewsArticle(
     val pdfOrRepoUrl: String?,
     val imageUrl: String?,
     val publishedAtEpochMs: Long,
-    val popularityScore: Int,
+    val huggingFaceUpvotes: Int,
     val commentCount: Int,
     val priorityScore: Int,
     val priorityTier: PriorityTier,

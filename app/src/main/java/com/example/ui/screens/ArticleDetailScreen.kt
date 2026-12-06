@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +56,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.NewsArticle
 import com.example.ui.components.ArticleEditorialImage
 import com.example.ui.components.BadgePill
@@ -259,6 +261,34 @@ fun ArticleDetailScreen(
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = "Signal: ${formatEngagementMetric(article)} • ${if (article.isSavedOffline) "Pinned for Offline Reading" else "Cached Locally"}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                val rank = remember(article) {
+                                    BreakthroughPriorityRanker.explainRank(
+                                        source = article.source,
+                                        title = article.title,
+                                        summary = article.summary,
+                                        huggingFaceUpvotes = article.huggingFaceUpvotes,
+                                        commentCount = article.commentCount,
+                                        publishedAtEpochMs = article.publishedAtEpochMs,
+                                        nowEpochMs = article.cachedAtEpochMs
+                                    )
+                                }
+                                val rankExplanation = if (rank.score == article.priorityScore) {
+                                    buildList {
+                                        add("Source weight +${rank.sourcePoints}")
+                                        val keywords = rank.matchedKeywords.joinToString(", ").ifEmpty { "none" }
+                                        add("Keywords +${rank.keywordPoints} ($keywords)")
+                                        add("Recency +${rank.recencyPoints}")
+                                        if (rank.engagementPoints > 0) add("HF engagement +${rank.engagementPoints}")
+                                    }.joinToString(" • ")
+                                } else {
+                                    "Score from an earlier ranking version. Refresh for the current breakdown."
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = "Why this rank · $rankExplanation",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

@@ -1,5 +1,6 @@
 package com.example.data.remote
 
+import com.example.data.local.ArticleEntity
 import com.example.domain.BreakthroughPriorityRanker
 import com.example.model.NewsSource
 import com.example.model.PriorityTier
@@ -53,6 +54,19 @@ class FeedParsingTest {
         assertEquals("Alex Example", entry.author)
         assertEquals("https://research.example.org/img/chart.png", entry.imageUrl)
         assertTrue(entry.fullContent.contains("Invented full body paragraph one."))
+        assertFalse(entry.isTrendingPaper)
+        assertEquals(0, entry.huggingFaceUpvotes)
+
+        val legacy = ArticleEntity.fromDomain(entry).copy(popularityScore = 185, isTrendingPaper = true)
+        assertFalse(legacy.toDomain().isTrendingPaper)
+        assertEquals(0, legacy.toDomain().huggingFaceUpvotes)
+        val loud = entry.copy(priorityScore = 99, isTrendingPaper = true)
+        assertFalse(BreakthroughPriorityRanker.shouldDispatchNotification(
+            article = loud,
+            subscribedTopics = emptySet(),
+            breakthroughAlertsEnabled = true,
+            trendingPaperAlertsEnabled = true
+        ))
     }
 
     @Test
@@ -123,7 +137,18 @@ class FeedParsingTest {
         val papers = fetcher.parseHuggingFaceDailyPapers(fixture("hf_daily_papers.json"))
         assertEquals(2, papers.size)
         assertEquals(ms("2026-12-03T06:00:00Z"), papers[0].publishedAtEpochMs)
-        assertEquals(87, papers[0].popularityScore)
+        assertEquals(87, papers[0].huggingFaceUpvotes)
+        val paper = papers[0]
+        val explanation = BreakthroughPriorityRanker.explainRank(
+            source = paper.source,
+            title = paper.title,
+            summary = paper.summary,
+            huggingFaceUpvotes = paper.huggingFaceUpvotes,
+            commentCount = paper.commentCount,
+            publishedAtEpochMs = paper.publishedAtEpochMs,
+            nowEpochMs = paper.cachedAtEpochMs
+        )
+        assertEquals(paper.priorityScore, explanation.score)
         assertEquals("https://huggingface.co/papers/2612.00001", papers[0].url)
         assertEquals(FeedDates.UNKNOWN, papers[1].publishedAtEpochMs)
         assertEquals("Second Invented Paper", papers[1].title)

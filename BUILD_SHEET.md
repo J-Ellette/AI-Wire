@@ -42,7 +42,7 @@ buildConfigField("boolean", "PERSONAL_USE", "true")
 
 ## Ground rules for every session
 
-1. Work directly on `main`, starting from a clean tree. No session branches. Commit each session as `Session NN: short name`.
+1. Work directly on `main`, starting from a clean tree. No session branches. After the owner installs and tests the session APK, commit as `Session NN: short name`.
 2. Done means: `./gradlew :app:testDebugUnitTest` passes (use JDK 21 for Robolectric), `./gradlew :app:assembleDebug` builds, and the app launches and refreshes on a device or emulator.
 3. Never delete saved articles. Any Room change goes through a tested migration. Destructive migration is never allowed.
 4. Publisher text follows the [build mode](#build-mode-personal-use). With `PERSONAL_USE = false`, a source whose rights are unknown shows an excerpt plus a link. In both modes: no getting around paywalls, no redistribution, no publisher text committed to the repo.
@@ -66,7 +66,7 @@ The debug signing config needs `debug.keystore` in the repo root. It's git-ignor
 | 00 | Baseline, test harness, schema export, remove Gemini | none | ✅ `distro/session_00_debug.apk` |
 | 01 | Feed parsing correctness | 00 | ✅ `distro/session_01_debug.apk` |
 | 02 | Alerts and background sync | 00 | ✅ `distro/session_02_debug.apk` |
-| 03 | Ranking honesty | 01 | ☐ |
+| 03 | Ranking honesty | 01 | ✅ `distro/session_03_debug.apk` |
 | 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ☐ |
 | 05 | Feed health and HTTP efficiency | 04 | ☐ |
 | 06 | Accurate reader: labels, structure, attribution | 04 | ☐ |
@@ -172,12 +172,14 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
 
 **Files:** [BreakthroughPriorityRanker.kt](app/src/main/java/com/example/domain/BreakthroughPriorityRanker.kt), [LiveNewsFetcher.kt](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt), [BroadcastComponents.kt](app/src/main/java/com/example/ui/components/BroadcastComponents.kt)
 
-- [ ] Group synonyms in `breakthroughSignals` so each group scores once ("release/released", "sota/state-of-the-art"), and match on word boundaries.
-- [ ] Lower the weight of marketing verbs ("introducing", "announcing").
-- [ ] Rename the fixed `popularityScore` (185 or 220, [:575](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L575)) to a source-weight input. Never show it as "popularity" in the UI. Real engagement arrives in Session 12.
-- [ ] Stop labelling Epoch AI analysis as a "trending paper" unless that is intended.
-- [ ] Add a "Why this rank" line in the reader's metadata card (source weight, keywords matched, recency).
-- [ ] Regression tests with about 30 real headlines, including traps such as "Apple will release a new iPad" and "said the CEO".
+- [x] Group synonyms in `breakthroughSignals` so each group scores once ("release/released", "sota/state-of-the-art"), and match on word boundaries.
+- [x] Lower the weight of marketing verbs ("introducing", "announcing").
+- [x] Rename the fixed `popularityScore` (185 or 220, [:575](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L575)) to a source-weight input. Never show it as "popularity" in the UI. Real engagement arrives in Session 12.
+- [x] Stop labelling Epoch AI analysis as a "trending paper" unless that is intended.
+- [x] Add a "Why this rank" line in the reader's metadata card (source weight, keywords matched, recency).
+- [x] Regression tests with about 30 real headlines, including traps such as "Apple will release a new iPad" and "said the CEO".
+
+The regression suite uses paraphrases of real announcements and synthetic headline traps. Saved articles keep their stored scores until refreshed. The reader identifies an earlier score when it cannot reproduce its breakdown.
 
 **Done when:** the regression suite passes and none of the trap headlines reaches `BREAKTHROUGH_CRITICAL`.
 
@@ -209,6 +211,7 @@ The "outreach" items (R1–R6) in [Appendix B](#appendix-b-outreach-tracker) are
 - [ ] Write a hand-written `Migration(1, 2)`. Old rows get `contentType = EXCERPT`. **Remap the old IDs to the new ones** for saved/read flags and for `breakthrough_alerts.articleId`.
 - [ ] Add a unique index on `breakthrough_alerts(articleId, alertType)`.
 - [ ] Migration test: seed v1 with saved, read and alerted rows. After migrating, all of them must still be present and linked.
+- [ ] Remove the successful refresh popup that lists updated sources in [AIWireViewModel.kt](app/src/main/java/com/example/ui/AIWireViewModel.kt). Pull-to-refresh still shows progress, and refresh errors still appear.
 
 **Done when:** the migration test passes, and a debug build installed over a v1 install keeps its Saved library.
 

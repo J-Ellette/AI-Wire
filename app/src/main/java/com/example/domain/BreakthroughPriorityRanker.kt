@@ -17,35 +17,37 @@ import kotlin.math.roundToInt
  */
 object BreakthroughPriorityRanker {
 
+    data class RankBreakdown(
+        val sourcePoints: Int,
+        val engagementPoints: Int,
+        val keywordPoints: Int,
+        val matchedKeywords: List<String>,
+        val recencyPoints: Int
+    ) {
+        val score: Int
+            get() = (sourcePoints + engagementPoints + keywordPoints + recencyPoints).coerceIn(15, 99)
+    }
+
+    private fun signal(weight: Int, vararg aliases: String) =
+        weight to KeywordMatcher(aliases.toList())
+
     private val breakthroughSignals = listOf(
-        "sota" to 16,
-        "state-of-the-art" to 16,
-        "state of the art" to 16,
-        "breakthrough" to 18,
-        "open weights" to 14,
-        "open-weights" to 14,
-        "frontier" to 12,
-        "reasoning model" to 14,
-        "new model" to 12,
-        "announcing" to 10,
-        "introducing" to 10,
-        "released" to 8,
-        "release" to 8,
-        "benchmark" to 8,
-        "outperforms" to 12,
-        "surpasses" to 12,
-        "zero-shot" to 9,
-        "mixture of experts" to 10,
-        "mamba" to 10,
-        "deepseek" to 10,
-        "gemini" to 10,
-        "claude" to 10,
-        "gpt" to 10,
-        "llama" to 10,
-        "qwen" to 9,
-        "scaling law" to 12,
-        "world model" to 11,
-        "arxiv" to 6
+        signal(16, "sota", "state-of-the-art", "state of the art"),
+        signal(18, "breakthrough"),
+        signal(14, "open weights", "open-weights"),
+        signal(12, "frontier"),
+        signal(14, "reasoning model"),
+        signal(8, "new model"),
+        signal(2, "announce", "announced", "announcing", "introduce", "introduced", "introducing"),
+        signal(4, "release", "released", "releasing"),
+        signal(8, "benchmark"),
+        signal(12, "outperform", "outperformed", "surpass", "surpassed"),
+        signal(9, "zero-shot", "zero shot"),
+        signal(10, "mixture of experts", "mixture-of-experts", "moe", "mamba"),
+        signal(8, "deepseek", "gemini", "claude", "gpt", "llama", "qwen"),
+        signal(12, "scaling law"),
+        signal(11, "world model"),
+        signal(6, "arxiv")
     )
 
     private val deepResearchSignals = listOf(
@@ -131,81 +133,57 @@ object BreakthroughPriorityRanker {
         }
     }
 
-    /**
-     * Computes a normalized 0..100 Breakthrough Priority Score:
-     * 1. Editorial & Community Signal (0..36 pts)
-     * 2. Breakthrough Keyword Signal (0..36 pts)
-     * 3. Recency Freshness (0..18 pts)
-     * 4. Source Authority Weight (0..10 pts)
-     */
-    fun computePriorityScore(
+    /** Editorial weighting, feed-reported engagement, keyword matches and age at ranking time. */
+    fun explainRank(
         source: NewsSource,
         title: String,
         summary: String,
-        popularityScore: Int,
+        huggingFaceUpvotes: Int,
         commentCount: Int,
         publishedAtEpochMs: Long,
         nowEpochMs: Long = System.currentTimeMillis()
-    ): Int {
-        val safePop = popularityScore.coerceAtLeast(1)
-        val normalizedSignal = when (source) {
-            NewsSource.HUGGING_FACE -> (ln(safePop.toDouble() + 1.0) / ln(250.0)) * 32.0
-            NewsSource.AI_LABS -> 28.0
-            NewsSource.MIT_TECH_REVIEW -> 25.0
-            NewsSource.TECHCRUNCH -> 24.0
-            NewsSource.THE_VERGE -> 24.0
-            NewsSource.VENTUREBEAT -> 23.0
-            NewsSource.WIRED_ARS -> 24.0
-            NewsSource.EPOCH_AI -> 24.0
-            NewsSource.IMPORT_AI -> 23.0
-            NewsSource.STANFORD_HAI -> 22.0
-            NewsSource.TECH_POLICY_PRESS -> 21.0
-            NewsSource.AI_NOW -> 20.0
-            NewsSource.AI_SNAKE_OIL -> 20.0
-            NewsSource.ARXIV -> 20.0
+    ): RankBreakdown {
+        val sourcePoints = when (source) {
+            NewsSource.AI_LABS -> 38
+            NewsSource.MIT_TECH_REVIEW -> 34
+            NewsSource.TECHCRUNCH, NewsSource.EPOCH_AI -> 33
+            NewsSource.THE_VERGE, NewsSource.WIRED_ARS -> 32
+            NewsSource.VENTUREBEAT, NewsSource.IMPORT_AI -> 31
+            NewsSource.STANFORD_HAI -> 30
+            NewsSource.TECH_POLICY_PRESS, NewsSource.ARXIV -> 28
+            NewsSource.AI_NOW, NewsSource.AI_SNAKE_OIL -> 27
+            NewsSource.HUGGING_FACE -> 10
         }
-        val discussionBoost = (ln(commentCount.coerceAtLeast(0).toDouble() + 1.0) / ln(200.0)) * 4.0
-        val signalPts = (normalizedSignal + discussionBoost).coerceIn(0.0, 36.0)
-
-        val text = "$title $summary".lowercase()
-        var keywordPts = 0
-        for ((term, weight) in breakthroughSignals) {
-            if (text.contains(term)) {
-                keywordPts += weight
-            }
-        }
-        val cappedKeywordPts = keywordPts.coerceIn(0, 36).toDouble()
-
-        val ageHours = ((nowEpochMs - publishedAtEpochMs).coerceAtLeast(0L)) / (1000.0 * 60.0 * 60.0)
-        val recencyPts = when {
-            publishedAtEpochMs <= 0L -> 2.0 // unknown date (FeedDates.UNKNOWN): minimum recency
-            ageHours <= 6.0 -> 18.0
-            ageHours <= 24.0 -> 14.0
-            ageHours <= 48.0 -> 9.0
-            ageHours <= 96.0 -> 5.0
-            else -> 2.0
+        val engagementPoints = if (source == NewsSource.HUGGING_FACE) {
+            val upvotes = ln(huggingFaceUpvotes.coerceAtLeast(0) + 1.0) / ln(250.0) * 32
+            val comments = ln(commentCount.coerceAtLeast(0) + 1.0) / ln(200.0) * 4
+            (upvotes + comments).roundToInt().coerceAtMost(36)
+        } else {
+            0
         }
 
-        val sourcePts = when (source) {
-            NewsSource.AI_LABS -> 10.0
-            NewsSource.HUGGING_FACE -> 10.0
-            NewsSource.MIT_TECH_REVIEW -> 9.0
-            NewsSource.EPOCH_AI -> 9.0
-            NewsSource.TECHCRUNCH -> 9.0
-            NewsSource.THE_VERGE -> 8.0
-            NewsSource.VENTUREBEAT -> 8.0
-            NewsSource.WIRED_ARS -> 8.0
-            NewsSource.STANFORD_HAI -> 8.0
-            NewsSource.IMPORT_AI -> 8.0
-            NewsSource.TECH_POLICY_PRESS -> 7.0
-            NewsSource.AI_NOW -> 7.0
-            NewsSource.AI_SNAKE_OIL -> 7.0
-            NewsSource.ARXIV -> 8.0
+        val text = "$title $summary"
+        val matches = breakthroughSignals.mapNotNull { (weight, matcher) ->
+            matcher.matchedKeywords(text).firstOrNull()?.let { it to weight }
         }
 
-        return (signalPts + cappedKeywordPts + recencyPts + sourcePts)
-            .roundToInt()
-            .coerceIn(15, 99)
+        val ageHours = ((nowEpochMs - publishedAtEpochMs).coerceAtLeast(0L)) / 3_600_000.0
+        val recencyPoints = when {
+            publishedAtEpochMs <= 0L -> 2
+            ageHours <= 6.0 -> 18
+            ageHours <= 24.0 -> 14
+            ageHours <= 48.0 -> 9
+            ageHours <= 96.0 -> 5
+            else -> 2
+        }
+
+        return RankBreakdown(
+            sourcePoints = sourcePoints,
+            engagementPoints = engagementPoints,
+            keywordPoints = matches.sumOf { it.second }.coerceAtMost(36),
+            matchedKeywords = matches.map { it.first },
+            recencyPoints = recencyPoints
+        )
     }
 
     fun determineTier(priorityScore: Int, source: NewsSource): PriorityTier = when {
@@ -226,7 +204,7 @@ object BreakthroughPriorityRanker {
      * - Must match at least one of the user's subscribed [InterestTopic]s (unless subscriptions are empty).
      * - If Major Breakthrough alerts are enabled, PriorityTier.BREAKTHROUGH_CRITICAL (score >= 72) triggers
      *   for breaking-eligible news/lab sources (commentary/newsletters do not fire breaking alerts).
-     * - If Trending Paper alerts are enabled, arXiv / Hugging Face / Epoch AI research items with score >= 54 trigger.
+     * - If Trending Paper alerts are enabled, arXiv / Hugging Face research items with score >= 54 trigger.
      */
     fun shouldDispatchNotification(
         article: NewsArticle,
@@ -245,8 +223,7 @@ object BreakthroughPriorityRanker {
         if (article.isTrendingPaper) {
             return trendingPaperAlertsEnabled &&
                 (article.source == NewsSource.ARXIV ||
-                    article.source == NewsSource.HUGGING_FACE ||
-                    article.source == NewsSource.EPOCH_AI) &&
+                    article.source == NewsSource.HUGGING_FACE) &&
                 article.priorityScore >= 54
         }
 

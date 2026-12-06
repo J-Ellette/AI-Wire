@@ -46,17 +46,111 @@ class BreakthroughPriorityRankerTest {
     }
 
     @Test
+    fun `ordinary and unrelated headlines stay below breaking`() {
+        // Short paraphrases of public product, company and research announcements,
+        // plus synthetic traps for word boundaries and marketing language.
+        val headlines = listOf(
+            "Apple will release a new iPad",
+            "Apple releases a new model of its iPad",
+            "The schedule is unchanged, said the CEO",
+            "Apple refreshes iPad Air with its M3 chip",
+            "Apple adds a larger display to iPad Air",
+            "Apple debuts the iPhone 16e",
+            "Apple updates the Mac mini with M4",
+            "Apple launches a new MacBook Air color",
+            "Apple adds hearing assistance to AirPods Pro",
+            "Apple rolls out satellite messaging in iOS 18",
+            "Apple replaces Lightning with USB-C on the iPhone 15",
+            "Apple adds a titanium case to the iPhone 15 Pro",
+            "Apple launches the Vision Pro headset in the United States",
+            "Apple announces a new season of its drama series",
+            "OpenAI and Salesforce expand their partnership",
+            "ChatGPT gets new personalization options",
+            "OpenAI opens a new office in Tokyo",
+            "OpenAI publishes more details on alignment evaluation",
+            "Google brings Gemini to more Android devices",
+            "Google adds Gemini to its Workspace tools",
+            "Gemini, Claude and GPT subscriptions compared",
+            "GitHub adds usage reporting for Copilot",
+            "GitHub rolls out passkey sign-in for account holders",
+            "Microsoft integrates Teams with its Places scheduling app",
+            "Google adds passkey support to Workspace accounts",
+            "Microsoft revises pricing for Copilot subscriptions",
+            "NVIDIA announces a new driver release schedule",
+            "NVIDIA publishes developer conference registration dates",
+            "Announcing and introducing our latest community event",
+            "A replica of the Minnesota state flag goes on sale",
+            "A llama named Claude joins a local petting zoo",
+            "An email client adds a player for voice messages",
+            "The new release was released to theaters on Friday",
+            "The frontier towns prepare for the holiday weekend"
+        )
+
+        headlines.forEach { headline ->
+            val rank = rank(headline)
+            assertNotEquals(headline, PriorityTier.BREAKTHROUGH_CRITICAL,
+                BreakthroughPriorityRanker.determineTier(rank.score, NewsSource.AI_LABS))
+        }
+    }
+
+    @Test
+    fun `substantive model and research headlines can still rank as breaking`() {
+        val headlines = listOf(
+            "DeepSeek releases open weights for its reasoning model",
+            "Meta releases open-weights Llama models with a new mixture-of-experts architecture",
+            "DeepMind introduces a world model with state-of-the-art results",
+            "A new frontier reasoning model surpasses the previous benchmark record",
+            "An open-weights model sets a SOTA result for zero-shot vision"
+        )
+        headlines.forEach { headline ->
+            assertEquals(headline, PriorityTier.BREAKTHROUGH_CRITICAL,
+                BreakthroughPriorityRanker.determineTier(rank(headline).score, NewsSource.AI_LABS))
+        }
+    }
+
+    @Test
+    fun `synonyms share one contribution and substrings earn no points`() {
+        val explained = rank("Released a release with SOTA and state of the art results")
+        assertEquals(20, explained.keywordPoints)
+        assertEquals(listOf("sota", "release"), explained.matchedKeywords)
+        assertEquals(38, explained.sourcePoints)
+        assertEquals(18, explained.recencyPoints)
+        assertEquals(0, rank("said that Minnesota has a llamasaurus and a prerelease").keywordPoints)
+        assertEquals(2, rank("Introducing and announcing the update").keywordPoints)
+    }
+
+    @Test
+    fun `only Hugging Face feed engagement contributes engagement points`() {
+        assertEquals(0, rank("Monthly update", upvotes = 185).engagementPoints)
+        assertTrue(rank("Monthly update", NewsSource.HUGGING_FACE, 185).engagementPoints > 0)
+    }
+
+    private fun rank(
+        title: String,
+        source: NewsSource = NewsSource.AI_LABS,
+        upvotes: Int = 0
+    ) = BreakthroughPriorityRanker.explainRank(
+        source = source,
+        title = title,
+        summary = "",
+        huggingFaceUpvotes = upvotes,
+        commentCount = 0,
+        publishedAtEpochMs = 1_700_000_000_000,
+        nowEpochMs = 1_700_003_600_000
+    )
+
+    @Test
     fun `notification gatekeeper alerts only for matching subscribed topics and high priority`() {
         val now = System.currentTimeMillis()
-        val breakthroughScore = BreakthroughPriorityRanker.computePriorityScore(
+        val breakthroughScore = BreakthroughPriorityRanker.explainRank(
             source = NewsSource.HUGGING_FACE,
             title = "New Open Weights Frontier Reasoning Model Achieves SOTA Breakthrough",
             summary = "Outperforms prior benchmarks across coding and math.",
-            popularityScore = 180,
+            huggingFaceUpvotes = 180,
             commentCount = 45,
             publishedAtEpochMs = now - 3600_000L,
             nowEpochMs = now
-        )
+        ).score
         assertTrue(breakthroughScore >= 72)
 
         val article = NewsArticle(
@@ -75,7 +169,7 @@ class BreakthroughPriorityRankerTest {
             pdfOrRepoUrl = null,
             imageUrl = null,
             publishedAtEpochMs = now - 3600_000L,
-            popularityScore = 180,
+            huggingFaceUpvotes = 180,
             commentCount = 45,
             priorityScore = breakthroughScore,
             priorityTier = PriorityTier.BREAKTHROUGH_CRITICAL,

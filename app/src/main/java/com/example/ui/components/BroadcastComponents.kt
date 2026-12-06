@@ -277,7 +277,11 @@ fun BreakingNewsTicker(
                     .padding(horizontal = 6.dp, vertical = 2.dp)
             ) {
                 Text(
-                    text = if (current.isTrendingPaper) "PAPER" else "BREAKING",
+                    text = when {
+                        current.isTrendingPaper -> "PAPER"
+                        current.isBreaking -> "BREAKING"
+                        else -> "WIRE"
+                    },
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -756,7 +760,7 @@ fun sourceAccentColor(source: NewsSource): Color = when (source) {
 }
 
 fun formatEngagementMetric(article: NewsArticle): String = when (article.source) {
-    NewsSource.HUGGING_FACE -> "▲ ${article.popularityScore} upvotes"
+    NewsSource.HUGGING_FACE -> "▲ ${article.huggingFaceUpvotes} upvotes"
     NewsSource.ARXIV -> "Preprint • ${article.readTimeMinutes}m"
     NewsSource.AI_LABS -> "Lab Dispatch • ${article.readTimeMinutes}m"
     NewsSource.EPOCH_AI,

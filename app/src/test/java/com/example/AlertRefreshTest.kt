@@ -217,7 +217,7 @@ class AlertRefreshTest {
         pdfOrRepoUrl = null,
         imageUrl = null,
         publishedAtEpochMs = 1,
-        popularityScore = 0,
+        huggingFaceUpvotes = 0,
         commentCount = 0,
         priorityScore = score,
         priorityTier = PriorityTier.BREAKTHROUGH_CRITICAL,

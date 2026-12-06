@@ -401,10 +401,7 @@ class LiveNewsFetcher(
                                 url = httpsId,
                                 pdfOrRepoUrl = resolvedPdf,
                                 imageUrl = null,
-                                publishedAtEpochMs = pubMs,
-                                popularityScore = 120,
-                                commentCount = 0,
-                                forceTrendingPaper = true
+                                publishedAtEpochMs = pubMs
                             )
                         }
                     }
@@ -467,9 +464,8 @@ class LiveNewsFetcher(
                 pdfOrRepoUrl = "https://arxiv.org/pdf/$paperId",
                 imageUrl = thumbnail,
                 publishedAtEpochMs = FeedDates.parse(publishedAt) ?: FeedDates.UNKNOWN,
-                popularityScore = upvotes,
-                commentCount = comments,
-                forceTrendingPaper = true
+                huggingFaceUpvotes = upvotes,
+                commentCount = comments
             )
         }
     }
@@ -579,10 +575,7 @@ class LiveNewsFetcher(
                                 url = cleanLink,
                                 pdfOrRepoUrl = null,
                                 imageUrl = imageUrl,
-                                publishedAtEpochMs = pubMs,
-                                popularityScore = if (source == NewsSource.AI_LABS) 220 else 185,
-                                commentCount = 0,
-                                forceTrendingPaper = source == NewsSource.EPOCH_AI
+                                publishedAtEpochMs = pubMs
                             )
                         }
                     }
@@ -607,21 +600,22 @@ class LiveNewsFetcher(
         pdfOrRepoUrl: String?,
         imageUrl: String?,
         publishedAtEpochMs: Long,
-        popularityScore: Int,
-        commentCount: Int,
-        forceTrendingPaper: Boolean
+        huggingFaceUpvotes: Int = 0,
+        commentCount: Int = 0
     ): NewsArticle {
         val topics = BreakthroughPriorityRanker.classifyTopics(title, fullContent, sourceDetail)
         val complexity = BreakthroughPriorityRanker.classifyComplexity(source, title, fullContent, sourceDetail)
         val category = BreakthroughPriorityRanker.inferCategory(source, topics, title)
-        val priorityScore = BreakthroughPriorityRanker.computePriorityScore(
+        val rankedAt = System.currentTimeMillis()
+        val priorityScore = BreakthroughPriorityRanker.explainRank(
             source = source,
             title = title,
             summary = summary,
-            popularityScore = popularityScore,
+            huggingFaceUpvotes = huggingFaceUpvotes,
             commentCount = commentCount,
-            publishedAtEpochMs = publishedAtEpochMs
-        )
+            publishedAtEpochMs = publishedAtEpochMs,
+            nowEpochMs = rankedAt
+        ).score
         val rawTier = BreakthroughPriorityRanker.determineTier(priorityScore, source)
         // An undated item can't be confirmed as new, so it is never labelled "breaking".
         val tier = if (!FeedDates.isKnown(publishedAtEpochMs) && rawTier == PriorityTier.BREAKTHROUGH_CRITICAL) {
@@ -648,13 +642,14 @@ class LiveNewsFetcher(
             pdfOrRepoUrl = pdfOrRepoUrl,
             imageUrl = imageUrl,
             publishedAtEpochMs = publishedAtEpochMs,
-            popularityScore = popularityScore,
+            huggingFaceUpvotes = huggingFaceUpvotes,
             commentCount = commentCount,
             priorityScore = priorityScore,
             priorityTier = tier,
             isBreaking = tier == PriorityTier.BREAKTHROUGH_CRITICAL,
-            isTrendingPaper = forceTrendingPaper || source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE,
-            readTimeMinutes = readTime
+            isTrendingPaper = source == NewsSource.ARXIV || source == NewsSource.HUGGING_FACE,
+            readTimeMinutes = readTime,
+            cachedAtEpochMs = rankedAt
         )
     }
 }
