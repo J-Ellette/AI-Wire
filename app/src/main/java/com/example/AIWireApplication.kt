@@ -5,6 +5,7 @@ import androidx.work.Configuration
 import com.example.data.NewsRepository
 import com.example.data.local.AIWireDatabase
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.FeedHttpClient
 import com.example.data.remote.LiveNewsFetcher
 import com.example.notifications.BreakthroughNotificationHelper
 import com.example.notifications.BreakthroughSyncWorker
@@ -13,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.io.File
 
 class AIWireApplication : Application(), Configuration.Provider {
 
@@ -37,8 +39,9 @@ class AIWireApplication : Application(), Configuration.Provider {
         newsRepository = NewsRepository(
             articleDao = database.articleDao(),
             alertDao = database.alertDao(),
+            feedHealthDao = database.feedHealthDao(),
             prefsRepo = preferencesRepository,
-            fetchAllSources = LiveNewsFetcher()::fetchAllSources
+            fetchAllSources = LiveNewsFetcher(FeedHttpClient(File(cacheDir, "feed_http")))::fetchAllSources
         )
         BreakthroughNotificationHelper.ensureChannels(this)
         CoroutineScope(Dispatchers.IO).launch {

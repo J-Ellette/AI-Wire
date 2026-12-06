@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class StatusMessage(val text: String, val opensFeedHealth: Boolean = false)
+
 data class PersonalizedStory(
     val article: NewsArticle,
     val matchReason: String,
@@ -72,8 +74,11 @@ class AIWireViewModel internal constructor(
     private val _isRefreshing = MutableStateFlow(false)
     val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
 
-    private val _statusMessage = MutableStateFlow<String?>(null)
-    val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+    val feedHealth = repository.feedHealthFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _statusMessage = MutableStateFlow<StatusMessage?>(null)
+    val statusMessage: StateFlow<StatusMessage?> = _statusMessage.asStateFlow()
 
     val frontPageArticles: StateFlow<List<NewsArticle>> = combine(
         allArticles,
@@ -174,8 +179,22 @@ class AIWireViewModel internal constructor(
             for (alert in outcome.newAlerts) {
                 BreakthroughNotificationHelper.dispatchAlert(app, alert)
             }
-            if (outcome.fetchedCount > 0) null
-            else "Unable to reach live feeds. Showing cached offline articles."
+            val failed = outcome.failedFeedCount
+            val failureSummary = if (failed == 1) "1 feed failed" else "$failed feeds failed"
+            val fetched = outcome.fetchedCount
+            val storySummary = if (fetched == 1) "1 story" else "$fetched stories"
+            when {
+                failed > 0 && outcome.succeededSources.isNotEmpty() -> StatusMessage(
+                    "Updated $storySummary, $failureSummary",
+                    opensFeedHealth = true
+                )
+                failed > 0 -> StatusMessage(
+                    "Unable to reach live feeds. $failureSummary. Showing cached articles.",
+                    opensFeedHealth = true
+                )
+                outcome.succeededSources.isNotEmpty() || outcome.fetchedCount > 0 -> null
+                else -> StatusMessage("Unable to reach live feeds. Showing cached offline articles.")
+            }
         }
     }
 
@@ -184,13 +203,14 @@ class AIWireViewModel internal constructor(
             val sentCount = outcome.newAlerts.count {
                 BreakthroughNotificationHelper.dispatchAlert(app, it)
             }
-            when {
+            val text = when {
                 sentCount > 0 -> "Dispatched $sentCount alert notification(s) to your device."
                 outcome.newAlerts.isNotEmpty() ->
                     "New alerts logged in the Alerts tab. Grant notification permission for system push alerts."
                 outcome.succeededSources.isEmpty() -> "Unable to reach live feeds for the alert scan."
                 else -> "No new stories matched your alert rules."
             }
+            StatusMessage(text, opensFeedHealth = outcome.failedFeedCount > 0)
         }
     }
 
@@ -198,7 +218,7 @@ class AIWireViewModel internal constructor(
         operation: String,
         forceNetwork: Boolean = false,
         alertsOnly: Boolean = false,
-        describeOutcome: (RefreshOutcome) -> String?
+        describeOutcome: (RefreshOutcome) -> StatusMessage?
     ) {
         if (!_isRefreshing.compareAndSet(false, true)) return
         viewModelScope.launch {
@@ -206,14 +226,14 @@ class AIWireViewModel internal constructor(
                 val prefs = repository.preferencesFlow.first()
                 _statusMessage.value = when {
                     prefs.offlineModeEnabled && !forceNetwork ->
-                        "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds."
-                    alertsOnly && !prefs.alertsEnabled -> "Breakthrough and paper alerts are turned off."
+                        StatusMessage("Offline Reading Mode is active. Turn off Offline Mode to sync live feeds.")
+                    alertsOnly && !prefs.alertsEnabled -> StatusMessage("Breakthrough and paper alerts are turned off.")
                     else -> describeOutcome(repository.refreshLiveNews(forceNetwork, alertsOnly))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _statusMessage.value = "$operation interrupted (${e.message ?: "offline"}). Reading from local cache."
+                _statusMessage.value = StatusMessage("$operation interrupted (${e.message ?: "offline"}). Reading from local cache.")
             } finally {
                 _isRefreshing.value = false
             }
@@ -235,29 +255,29 @@ class AIWireViewModel internal constructor(
     fun toggleSaveOffline(article: NewsArticle) {
         viewModelScope.launch {
             repository.toggleSaveOffline(article.id, article.isSavedOffline)
-            _statusMessage.value = if (!article.isSavedOffline) {
+            _statusMessage.value = StatusMessage(if (!article.isSavedOffline) {
                 "Saved \"${article.title.take(40)}…\" for offline reading."
             } else {
                 "Removed from Saved Offline library."
-            }
+            })
         }
     }
 
     fun downloadTopForOffline() {
         viewModelScope.launch {
             val count = repository.downloadTopForOffline(25)
-            _statusMessage.value = if (count > 0) {
+            _statusMessage.value = StatusMessage(if (count > 0) {
                 "Downloaded $count top stories & abstracts for offline reading."
             } else {
                 "No cached articles available yet. Connect once to sync."
-            }
+            })
         }
     }
 
     fun clearNonSavedCache() {
         viewModelScope.launch {
             repository.clearNonSavedCache()
-            _statusMessage.value = "Cleared temporary cache. Saved offline stories preserved."
+            _statusMessage.value = StatusMessage("Cleared temporary cache. Saved offline stories preserved.")
         }
     }
 
@@ -283,11 +303,11 @@ class AIWireViewModel internal constructor(
         viewModelScope.launch {
             val next = !repository.preferencesFlow.first().offlineModeEnabled
             prefsRepo.setOfflineModeEnabled(next)
-            _statusMessage.value = if (next) {
+            _statusMessage.value = StatusMessage(if (next) {
                 "Offline Reading Mode enabled. Reading strictly from local storage."
             } else {
                 "Online Live Mode restored."
-            }
+            })
         }
     }
 

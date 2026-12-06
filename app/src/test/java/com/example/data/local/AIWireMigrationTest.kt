@@ -89,6 +89,30 @@ class AIWireMigrationTest {
         }
     }
 
+    @Test
+    fun `adding feed health preserves articles and alerts from v2`() {
+        helper.createDatabase(HEALTH_DB, 2).use { db ->
+            db.insertArticle("saved", "https://example.com/saved", 1, 1, 10)
+            db.insertAlert("saved-alert", "saved", "MAJOR BREAKTHROUGH", 0)
+        }
+
+        helper.runMigrationsAndValidate(HEALTH_DB, 3, true, MIGRATION_2_3).use { db ->
+            db.query("SELECT isSavedOffline, isRead FROM articles WHERE id = 'saved'").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(1, rows.getInt(0))
+                assertEquals(1, rows.getInt(1))
+            }
+            db.query("SELECT articleId FROM breakthrough_alerts WHERE id = 'saved-alert'").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals("saved", rows.getString(0))
+            }
+            db.query("SELECT COUNT(*) FROM feed_health").use { rows ->
+                assertTrue(rows.moveToFirst())
+                assertEquals(0, rows.getInt(0))
+            }
+        }
+    }
+
     private fun SupportSQLiteDatabase.insertArticle(
         id: String,
         url: String,
@@ -123,5 +147,6 @@ class AIWireMigrationTest {
 
     private companion object {
         const val TEST_DB = "migration-test.db"
+        const val HEALTH_DB = "health-migration-test.db"
     }
 }

@@ -31,7 +31,7 @@ class AIWireViewModelTest {
             viewModel.refresh()
 
             val message = withTimeout(5_000) {
-                viewModel.statusMessage.first { it != null }
+                viewModel.statusMessage.first { it != null }?.text
             }
             assertEquals(
                 "Offline Reading Mode is active. Turn off Offline Mode to sync live feeds.",

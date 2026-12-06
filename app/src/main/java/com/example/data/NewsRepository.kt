@@ -4,6 +4,7 @@ import com.example.data.local.AlertDao
 import com.example.data.local.ArticleDao
 import com.example.data.local.ArticleEntity
 import com.example.data.local.BreakthroughAlertEntity
+import com.example.data.local.FeedHealthDao
 import com.example.data.local.UserPreferences
 import com.example.data.local.UserPreferencesRepository
 import com.example.data.remote.FetchResult
@@ -21,13 +22,14 @@ import java.util.UUID
 data class RefreshOutcome(
     val fetchedCount: Int,
     val succeededSources: Set<NewsSource>,
-    val failedSources: Map<NewsSource, String>,
+    val failedFeedCount: Int,
     val newAlerts: List<BreakthroughAlert>
 )
 
 class NewsRepository(
     private val articleDao: ArticleDao,
     private val alertDao: AlertDao,
+    private val feedHealthDao: FeedHealthDao,
     private val prefsRepo: UserPreferencesRepository,
     private val fetchAllSources: suspend (Set<NewsSource>) -> FetchResult
 ) {
@@ -44,6 +46,8 @@ class NewsRepository(
 
     val unreadAlertsCountFlow: Flow<Int> = alertDao.observeUnreadCount()
 
+    val feedHealthFlow = feedHealthDao.observeChecks()
+
     val preferencesFlow: Flow<UserPreferences> = prefsRepo.preferencesFlow
 
     fun observeArticle(articleId: String): Flow<NewsArticle?> =
@@ -55,11 +59,12 @@ class NewsRepository(
     ): RefreshOutcome = refreshMutex.withLock {
         val prefs = preferencesFlow.first()
         if ((prefs.offlineModeEnabled && !forceNetwork) || (alertsOnly && !prefs.alertsEnabled)) {
-            return@withLock RefreshOutcome(0, emptySet(), emptyMap(), emptyList())
+            return@withLock RefreshOutcome(0, emptySet(), 0, emptyList())
         }
 
         articleDao.deleteArticlesNotInSources(NewsSource.entries.map { it.name })
         val result = fetchAllSources(prefs.enabledSources)
+        feedHealthDao.recordChecks(result.feedChecks)
         if (result.articles.isNotEmpty()) {
             val entities = result.articles.map { ArticleEntity.fromDomain(it) }
             articleDao.upsertPreservingUserFlags(entities)
@@ -71,7 +76,7 @@ class NewsRepository(
         RefreshOutcome(
             fetchedCount = result.articles.size,
             succeededSources = result.succeededSources,
-            failedSources = result.failedSources,
+            failedFeedCount = result.feedChecks.count { it.error != null },
             newAlerts = newAlerts
         )
     }

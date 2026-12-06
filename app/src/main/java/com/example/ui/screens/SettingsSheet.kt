@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,7 +26,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.local.FeedHealthEntity
 import com.example.data.local.UserPreferences
+import com.example.data.remote.FeedEndpoint
+import com.example.data.remote.feedEndpoints
+import java.text.DateFormat
+import java.util.Date
 import com.example.model.NewsSource
 import com.example.model.ThemeMode
 import kotlin.math.roundToInt
@@ -39,6 +46,7 @@ fun DisplayAccessibilitySheet(
     onToggleOfflineMode: () -> Unit,
     onToggleSource: (NewsSource) -> Unit,
     onEnableAllSources: () -> Unit,
+    onOpenFeedHealth: () -> Unit,
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -58,6 +66,8 @@ fun DisplayAccessibilitySheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            TextButton(onClick = onOpenFeedHealth) { Text("Feed health") }
 
             Spacer(modifier = Modifier.height(16.dp))
             Text("THEME MODE", style = MaterialTheme.typography.labelMedium)
@@ -185,3 +195,83 @@ fun DisplayAccessibilitySheet(
         }
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FeedHealthSheet(
+    checks: List<FeedHealthEntity>,
+    enabledSources: Set<NewsSource>,
+    onBack: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val checksByUrl = checks.associateBy { it.url }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        LazyColumn(modifier = Modifier.padding(horizontal = 20.dp).testTag("feed_health_list")) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onBack) { Text("Settings") }
+                    Text("Feed health", style = MaterialTheme.typography.headlineSmall)
+                }
+                val enabledChecks = checks.filter { check ->
+                    enabledSources.any { it.name == check.sourceName }
+                }
+                if (enabledChecks.isNotEmpty()) {
+                    val unchanged = enabledChecks.count { !it.latestFailed && it.httpStatus == 304 }
+                    val failed = enabledChecks.count { it.latestFailed }
+                    Text(
+                        "${enabledChecks.size} feeds checked · $unchanged unchanged (304) · $failed failed",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            items(feedEndpoints, key = { it.url }) { endpoint ->
+                FeedHealthRow(endpoint, checksByUrl[endpoint.url], endpoint.source in enabledSources)
+                HorizontalDivider()
+            }
+            item { Spacer(Modifier.height(16.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun FeedHealthRow(endpoint: FeedEndpoint, check: FeedHealthEntity?, enabled: Boolean) {
+    val status = when {
+        !enabled -> "Disabled"
+        check == null -> "Awaiting first refresh"
+        check.latestFailed -> "Latest check failed"
+        check.httpStatus == 304 -> "HTTP 304 · Unchanged"
+        check.httpStatus != null -> "HTTP ${check.httpStatus}"
+        else -> "Latest check succeeded"
+    }
+    Column(
+        modifier = Modifier.padding(vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Text(endpoint.outletName, style = MaterialTheme.typography.titleSmall)
+        Text(endpoint.url, style = MaterialTheme.typography.bodySmall, softWrap = true)
+        Text(status, style = MaterialTheme.typography.labelMedium)
+        if (check?.lastSuccessAt != null) {
+            Text(
+                "Last success ${formatFeedCheckTime(check.lastSuccessAt)} · ${check.itemCount} items · " +
+                    "Median body ${check.medianBodyLength} characters",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                "Excerpts ${check.excerptCount} · Feed bodies ${check.feedBodyCount} · Abstracts ${check.abstractCount} · " +
+                    "Reader views ${check.readerViewCount} · Licensed full text ${check.licensedFullCount}",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+        if (check?.lastErrorAt != null) {
+            Text(
+                "Last error ${formatFeedCheckTime(check.lastErrorAt)} · ${check.lastError}",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (enabled && check.latestFailed) MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+private fun formatFeedCheckTime(epochMs: Long): String =
+    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(epochMs))

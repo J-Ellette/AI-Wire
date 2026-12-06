@@ -68,7 +68,7 @@ The debug signing config needs `debug.keystore` in the repo root. It's git-ignor
 | 02 | Alerts and background sync | 00 | ✅ `distro/session_02_debug.apk` |
 | 03 | Ranking honesty | 01 | ✅ `distro/session_03_debug.apk` |
 | 04 | Stable IDs and the v2 schema (rights-ready) | 00, 01 | ✅ `distro/session_04_debug.apk` |
-| 05 | Feed health and HTTP efficiency | 04 | ☐ |
+| 05 | Feed health and HTTP efficiency | 04 | ✅ `distro/session_05_debug.apk` |
 | 06 | Accurate reader: labels, structure, attribution | 04 | ☐ |
 | 07 | Data-driven source registry and rights policy | 04 | ☐ |
 | 08 | On-device reader view (personal), plus the licensed full-text path | 06, 07 | ☐ |
@@ -225,13 +225,17 @@ The migration merges duplicate URLs within the same source, preferring a saved c
 
 **Files:** [LiveNewsFetcher.kt](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt), [NewsRepository.kt](app/src/main/java/com/example/data/NewsRepository.kt), [SettingsSheet.kt](app/src/main/java/com/example/ui/screens/SettingsSheet.kt), new `FeedHealthEntity` (a **new table**, so it can be added in a v2 → v3 migration)
 
-- [ ] Record results **per feed URL**, not per source (several sources have more than one feed): last success, last error, item count, median body length, and how many items fall into each content type.
-- [ ] Stop silently dropping errors from individual feeds ([:284](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L284)).
-- [ ] Refresh status shows partial failures, for example "Updated 112 stories, 2 feeds failed". Tapping it opens Settings → Feed health.
-- [ ] OkHttp disk `Cache`, conditional requests (`ETag` / `If-Modified-Since`), at most 2 concurrent requests per host, and a jittered retry on 429/5xx that respects `Retry-After`.
-- [ ] Keep the last good results for a feed that fails.
+- [x] Record results **per feed URL**, not per source (several sources have more than one feed): last success, last error, item count, median body length, and how many items fall into each content type.
+- [x] Stop silently dropping errors from individual feeds ([:284](app/src/main/java/com/example/data/remote/LiveNewsFetcher.kt#L284)).
+- [x] Refresh status shows partial failures, for example "Updated 112 stories, 2 feeds failed". Tapping it opens Settings → Feed health.
+- [x] OkHttp disk `Cache`, conditional requests (`ETag` / `If-Modified-Since`), at most 2 concurrent requests per host, and a jittered retry on 429/5xx that respects `Retry-After`.
+- [x] Keep the last good results for a feed that fails.
+
+Successful refreshes stay quiet. Partial or complete feed failures offer a **Feed health** action. The screen reports item counts, median cached body length, and the content type breakdown from each feed's most recent successful result.
 
 **Done when:** Settings → Feed health lists every feed with its numbers, and a second refresh within minutes gets mostly `304` responses.
+
+Emulator verification checked all 19 live feeds. A repeat refresh returned HTTP 304 for 9 of the 15 successful feeds, and 4 feeds failed. Local HTTP tests verify both ETag and Last-Modified revalidation.
 
 ---
 

@@ -6,13 +6,14 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [ArticleEntity::class, BreakthroughAlertEntity::class],
-    version = 2,
+    entities = [ArticleEntity::class, BreakthroughAlertEntity::class, FeedHealthEntity::class],
+    version = 3,
     exportSchema = true
 )
 abstract class AIWireDatabase : RoomDatabase() {
     abstract fun articleDao(): ArticleDao
     abstract fun alertDao(): AlertDao
+    abstract fun feedHealthDao(): FeedHealthDao
 
     companion object {
         @Volatile
@@ -25,7 +26,7 @@ abstract class AIWireDatabase : RoomDatabase() {
                     AIWireDatabase::class.java,
                     "ai_wire_newsroom.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

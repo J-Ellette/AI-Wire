@@ -40,7 +40,20 @@ interface ArticleDao {
     @Query("UPDATE articles SET isSavedOffline = 1 WHERE id IN (:articleIds)")
     suspend fun markAllSavedOffline(articleIds: List<String>)
 
-    @Query("DELETE FROM articles WHERE isSavedOffline = 0 AND cachedAtEpochMs < :olderThanEpochMs")
+    @Query(
+        """
+        DELETE FROM articles WHERE isSavedOffline = 0 AND cachedAtEpochMs < :olderThanEpochMs
+            AND NOT EXISTS (
+                SELECT 1 FROM feed_health
+                WHERE latestFailed = 1 AND (
+                    instr(lastGoodArticleIds, '|' || articles.id || '|') > 0
+                    OR (lastSuccessAt IS NULL AND feed_health.sourceName = articles.sourceName
+                        AND (feed_health.outletName = articles.sourceDetail
+                            OR articles.sourceName IN ('ARXIV', 'HUGGING_FACE')))
+                )
+            )
+        """
+    )
     suspend fun pruneExpiredCache(olderThanEpochMs: Long)
 
     @Query("DELETE FROM articles WHERE isSavedOffline = 0")

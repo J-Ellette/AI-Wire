@@ -12,7 +12,8 @@ import com.example.model.PriorityTier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -20,33 +21,30 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
-import java.util.concurrent.TimeUnit
 import kotlin.math.ceil
 
 data class FetchResult(
     val articles: List<NewsArticle>,
     val succeededSources: Set<NewsSource>,
-    val failedSources: Map<NewsSource, String>
+    val feedChecks: List<FeedCheck> = emptyList()
 )
 
-private data class RssFeedSpec(
-    val outletName: String,
-    val feedUrl: String,
-    val aiKeywordFilter: Boolean = false,
-    val filterOutEvents: Boolean = false,
-    val maxItems: Int = 10
+data class FeedCheck(
+    val endpoint: FeedEndpoint,
+    val checkedAt: Long,
+    val httpStatus: Int?,
+    val error: String?,
+    val itemCount: Int = 0,
+    val medianBodyLength: Int = 0,
+    val contentCounts: Map<ContentType, Int> = emptyMap(),
+    val articleIds: List<String> = emptyList()
 )
 
 class LiveNewsFetcher(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .build()
+    private val http: FeedHttpClient = FeedHttpClient(),
+    private val endpoints: List<FeedEndpoint> = feedEndpoints
 ) {
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
 
@@ -55,244 +53,76 @@ class LiveNewsFetcher(
         val USER_AGENT: String = "AIWire/${BuildConfig.VERSION_NAME} (Android; personal news reader)"
     }
 
-    suspend fun fetchAllSources(enabledSources: Set<NewsSource>): FetchResult = withContext(Dispatchers.IO) {
-        val succeeded = mutableSetOf<NewsSource>()
-        val failed = mutableMapOf<NewsSource, String>()
-        val collected = mutableListOf<NewsArticle>()
-
-        supervisorScope {
-            val tasks = buildList {
-                if (NewsSource.TECHCRUNCH in enabledSources) {
-                    add(
-                        NewsSource.TECHCRUNCH to async {
-                            fetchRssSpecs(
-                                source = NewsSource.TECHCRUNCH,
-                                specs = listOf(
-                                    RssFeedSpec("TechCrunch AI", "https://techcrunch.com/category/artificial-intelligence/feed/", maxItems = 12)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.MIT_TECH_REVIEW in enabledSources) {
-                    add(
-                        NewsSource.MIT_TECH_REVIEW to async {
-                            fetchRssSpecs(
-                                source = NewsSource.MIT_TECH_REVIEW,
-                                specs = listOf(
-                                    RssFeedSpec("MIT Tech Review", "https://www.technologyreview.com/topic/artificial-intelligence/feed", maxItems = 10)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.THE_VERGE in enabledSources) {
-                    add(
-                        NewsSource.THE_VERGE to async {
-                            fetchRssSpecs(
-                                source = NewsSource.THE_VERGE,
-                                specs = listOf(
-                                    RssFeedSpec("The Verge AI", "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml", maxItems = 10),
-                                    RssFeedSpec("The Verge", "https://www.theverge.com/rss/index.xml", aiKeywordFilter = true, maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.VENTUREBEAT in enabledSources) {
-                    add(
-                        NewsSource.VENTUREBEAT to async {
-                            fetchRssSpecs(
-                                source = NewsSource.VENTUREBEAT,
-                                specs = listOf(
-                                    RssFeedSpec("VentureBeat AI", "https://venturebeat.com/category/ai/feed/", maxItems = 12)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.WIRED_ARS in enabledSources) {
-                    add(
-                        NewsSource.WIRED_ARS to async {
-                            fetchRssSpecs(
-                                source = NewsSource.WIRED_ARS,
-                                specs = listOf(
-                                    RssFeedSpec("Wired AI", "https://www.wired.com/feed/tag/ai/latest/rss", maxItems = 8),
-                                    RssFeedSpec("Ars Technica", "https://feeds.arstechnica.com/arstechnica/technology-lab", aiKeywordFilter = true, maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.AI_LABS in enabledSources) {
-                    add(
-                        NewsSource.AI_LABS to async {
-                            fetchRssSpecs(
-                                source = NewsSource.AI_LABS,
-                                specs = listOf(
-                                    RssFeedSpec("OpenAI News", "https://openai.com/news/rss.xml", maxItems = 6),
-                                    RssFeedSpec("Google DeepMind", "https://deepmind.google/blog/rss.xml", maxItems = 6),
-                                    RssFeedSpec("Hugging Face Blog", "https://huggingface.co/blog/feed.xml", maxItems = 6),
-                                    RssFeedSpec("NVIDIA AI Blog", "https://blogs.nvidia.com/feed/", aiKeywordFilter = true, maxItems = 6)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.EPOCH_AI in enabledSources) {
-                    add(
-                        NewsSource.EPOCH_AI to async {
-                            fetchRssSpecs(
-                                source = NewsSource.EPOCH_AI,
-                                specs = listOf(
-                                    RssFeedSpec("Epoch AI", "https://epoch.ai/atom.xml", maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.TECH_POLICY_PRESS in enabledSources) {
-                    add(
-                        NewsSource.TECH_POLICY_PRESS to async {
-                            fetchRssSpecs(
-                                source = NewsSource.TECH_POLICY_PRESS,
-                                specs = listOf(
-                                    RssFeedSpec("Tech Policy Press", "https://www.techpolicy.press/rss/feed.xml", aiKeywordFilter = true, maxItems = 10)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.IMPORT_AI in enabledSources) {
-                    add(
-                        NewsSource.IMPORT_AI to async {
-                            fetchRssSpecs(
-                                source = NewsSource.IMPORT_AI,
-                                specs = listOf(
-                                    RssFeedSpec("Import AI", "https://importai.substack.com/feed", maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.STANFORD_HAI in enabledSources) {
-                    add(
-                        NewsSource.STANFORD_HAI to async {
-                            fetchRssSpecs(
-                                source = NewsSource.STANFORD_HAI,
-                                specs = listOf(
-                                    RssFeedSpec("Stanford HAI", "https://hai.stanford.edu/news/all/rss", filterOutEvents = true, maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.AI_NOW in enabledSources) {
-                    add(
-                        NewsSource.AI_NOW to async {
-                            fetchRssSpecs(
-                                source = NewsSource.AI_NOW,
-                                specs = listOf(
-                                    RssFeedSpec("AI Now Institute", "https://ainowinstitute.org/feed", maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.AI_SNAKE_OIL in enabledSources) {
-                    add(
-                        NewsSource.AI_SNAKE_OIL to async {
-                            fetchRssSpecs(
-                                source = NewsSource.AI_SNAKE_OIL,
-                                specs = listOf(
-                                    RssFeedSpec("AI Snake Oil", "https://www.aisnakeoil.com/feed", maxItems = 8)
-                                )
-                            )
-                        }
-                    )
-                }
-                if (NewsSource.HUGGING_FACE in enabledSources) {
-                    add(NewsSource.HUGGING_FACE to async { fetchHuggingFaceDailyPapers() })
-                }
-                if (NewsSource.ARXIV in enabledSources) {
-                    add(NewsSource.ARXIV to async { fetchArxivPapers() })
-                }
-            }
-
-            for ((source, deferred) in tasks) {
-                try {
-                    val items = deferred.await()
-                    if (items.isNotEmpty()) {
-                        collected += items
-                        succeeded += source
-                    } else {
-                        failed[source] = "No recent items returned"
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failed[source] = e.message ?: "Network error"
-                }
-            }
-        }
-
-        // Deduplicate both by canonical URL and by ID per BUILD_SHEET integration checklist
-        val deduped = collected
-            .distinctBy { it.canonicalUrl }
-            .distinctBy { it.id }
-            .sortedWith(
-                compareByDescending<NewsArticle> { it.isBreaking }
-                    .thenByDescending { it.priorityScore }
-                    .thenByDescending { it.publishedAtEpochMs }
-            )
+    suspend fun fetchAllSources(enabledSources: Set<NewsSource>): FetchResult = coroutineScope {
+        val results = endpoints.filter { it.source in enabledSources }
+            .map { endpoint -> async { fetchFeed(endpoint) } }
+            .awaitAll()
 
         FetchResult(
-            articles = deduped,
-            succeededSources = succeeded,
-            failedSources = failed
+            articles = results.flatMap { it.first }
+                .distinctBy { it.canonicalUrl }
+                .distinctBy { it.id }
+                .sortedWith(
+                    compareByDescending<NewsArticle> { it.isBreaking }
+                        .thenByDescending { it.priorityScore }
+                        .thenByDescending { it.publishedAtEpochMs }
+                ),
+            succeededSources = results.mapNotNull { (_, check) ->
+                check.endpoint.source.takeIf { check.error == null }
+            }.toSet(),
+            feedChecks = results.map { it.second }
         )
     }
 
-    private fun executeGet(url: String, userAgent: String = USER_AGENT): String {
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", userAgent)
-            .header("Accept", "application/json, application/atom+xml, application/rss+xml, text/xml;q=0.9")
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IllegalStateException("HTTP ${response.code} from $url")
-            }
-            return response.body?.string().orEmpty()
-        }
-    }
-
-    private fun fetchRssSpecs(source: NewsSource, specs: List<RssFeedSpec>): List<NewsArticle> {
-        val collected = mutableListOf<NewsArticle>()
-        for (spec in specs) {
-            try {
-                val xml = executeGet(spec.feedUrl)
-                if (xml.isBlank()) continue
-                val parsed = parseRssOrAtomFeed(xml, source, spec.outletName)
-                val filtered = parsed.filter { article ->
-                    val aiPass = !spec.aiKeywordFilter || AiRelevance.isAiRelated(article.title, article.summary)
-                    val eventPass = !spec.filterOutEvents || !AiRelevance.isRoutineEventListing(article.title)
-                    aiPass && eventPass
+    private suspend fun fetchFeed(endpoint: FeedEndpoint): Pair<List<NewsArticle>, FeedCheck> {
+        var status: Int? = null
+        try {
+            val response = http.get(endpoint.url)
+            status = response.status
+            val parsed = withContext(Dispatchers.Default) {
+                require(response.body.isNotBlank()) { "Empty response body" }
+                when (endpoint.source) {
+                    NewsSource.ARXIV -> parseArxivFeed(response.body)
+                    NewsSource.HUGGING_FACE -> parseHuggingFaceDailyPapers(response.body)
+                    else -> parseRssOrAtomFeed(response.body, endpoint.source, endpoint.outletName)
                 }
-                collected += filtered.take(spec.maxItems)
-            } catch (_: Exception) {
-                // Keep partial feeds if one outlet endpoint is temporarily unavailable.
-                // Session 05 records these per-feed failures in Feed Health.
             }
-        }
-        return collected.distinctBy { it.canonicalUrl }
-    }
+            val accepted = parsed.asSequence()
+                .filter { !endpoint.aiKeywordFilter || AiRelevance.isAiRelated(it.title, it.summary) }
+                .filterNot { endpoint.filterOutEvents && AiRelevance.isRoutineEventListing(it.title) }
+                .take(endpoint.maxItems)
+                .toList()
 
-    private fun fetchArxivPapers(): List<NewsArticle> {
-        val url = "https://export.arxiv.org/api/query?search_query=cat:cs.AI+OR+cat:cs.LG+OR+cat:cs.CL+OR+cat:cs.CV&sortBy=submittedDate&sortOrder=descending&max_results=16"
-        val xml = executeGet(url)
-        if (xml.isBlank()) return emptyList()
-        return parseArxivFeed(xml)
+            val bodyLengths = parsed.map { it.fullContent.length }.sorted()
+            val median = if (bodyLengths.isEmpty()) 0 else {
+                val mid = bodyLengths.size / 2
+                ((bodyLengths[(bodyLengths.size - 1) / 2].toLong() + bodyLengths[mid]) / 2).toInt()
+            }
+            return accepted to FeedCheck(
+                endpoint = endpoint,
+                checkedAt = System.currentTimeMillis(),
+                httpStatus = status,
+                error = null,
+                itemCount = parsed.size,
+                medianBodyLength = median,
+                contentCounts = parsed.groupingBy { it.contentType }.eachCount(),
+                articleIds = accepted.map { it.id }
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val message = when {
+                e is FeedHttpException -> e.message ?: "HTTP ${e.status}"
+                status != null -> "Invalid or incomplete feed response"
+                else -> e.message?.lineSequence()?.firstOrNull()?.take(160) ?: "Could not reach feed"
+            }
+            return emptyList<NewsArticle>() to FeedCheck(
+                endpoint = endpoint,
+                checkedAt = System.currentTimeMillis(),
+                httpStatus = (e as? FeedHttpException)?.status ?: status,
+                error = message
+            )
+        }
     }
 
     internal fun parseArxivFeed(xml: String): List<NewsArticle> {
@@ -313,7 +143,8 @@ class LiveNewsFetcher(
         var pdfUrl: String? = null
         val authors = mutableListOf<String>()
 
-        var eventType = parser.eventType
+        var eventType = parser.nextTag()
+        require(parser.name.equals("feed", ignoreCase = true)) { "Expected an Atom feed" }
         while (eventType != XmlPullParser.END_DOCUMENT) {
             when (eventType) {
                 XmlPullParser.START_TAG -> {
@@ -406,12 +237,10 @@ class LiveNewsFetcher(
         return articles
     }
 
-    private fun fetchHuggingFaceDailyPapers(): List<NewsArticle> =
-        parseHuggingFaceDailyPapers(executeGet("https://huggingface.co/api/daily_papers"))
-
     internal fun parseHuggingFaceDailyPapers(raw: String): List<NewsArticle> {
-        val array = json.parseToJsonElement(raw) as? JsonArray ?: return emptyList()
-        return array.take(15).mapNotNull { element ->
+        val array = json.parseToJsonElement(raw) as? JsonArray
+            ?: throw IllegalArgumentException("Expected a JSON array of papers")
+        return array.mapNotNull { element ->
             val obj = element.jsonObject
             val paperObj = obj["paper"]?.jsonObject ?: obj
             val paperId = paperObj["id"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
@@ -486,7 +315,8 @@ class LiveNewsFetcher(
         var creator = ""
         var imageUrl: String? = null
 
-        var event = parser.eventType
+        var event = parser.nextTag()
+        require(parser.name.lowercase() in setOf("rss", "feed", "rdf:rdf")) { "Expected an RSS or Atom feed" }
         while (event != XmlPullParser.END_DOCUMENT) {
             when (event) {
                 XmlPullParser.START_TAG -> {

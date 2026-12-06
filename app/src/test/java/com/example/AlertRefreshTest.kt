@@ -7,7 +7,10 @@ import com.example.data.NewsRepository
 import com.example.data.local.AIWireDatabase
 import com.example.data.local.ArticleEntity
 import com.example.data.local.UserPreferencesRepository
+import com.example.data.remote.FeedCheck
+import com.example.data.remote.FeedEndpoint
 import com.example.data.remote.FetchResult
+import com.example.model.ContentType
 import com.example.model.InterestTopic
 import com.example.model.NewsArticle
 import com.example.model.NewsCategory
@@ -170,7 +173,7 @@ class AlertRefreshTest {
         val viewModel = AIWireViewModel(app, repository)
         try {
             withTimeout(5_000) {
-                viewModel.statusMessage.first { it != null }
+                viewModel.statusMessage.first { it != null }?.text
                 viewModel.isRefreshing.first { !it }
                 viewModel.scanBreakthroughsAndNotify()
                 entered.await()
@@ -178,8 +181,8 @@ class AlertRefreshTest {
                 viewModel.scanBreakthroughsAndNotify()
                 assertEquals(2, calls)
                 release.complete(Unit)
-                val error = viewModel.statusMessage.first { it?.contains("test connection error") == true }
-                assertTrue(error!!.startsWith("Alert scan interrupted"))
+                val error = viewModel.statusMessage.first { it?.text?.contains("test connection error") == true }
+                assertTrue(error!!.text.startsWith("Alert scan interrupted"))
                 viewModel.isRefreshing.first { !it }
                 assertFalse(viewModel.isRefreshing.value)
                 assertEquals(2, calls)
@@ -219,7 +222,7 @@ class AlertRefreshTest {
                 viewModel.refresh()
                 assertEquals(
                     "Unable to reach live feeds. Showing cached offline articles.",
-                    viewModel.statusMessage.first { it != null }
+                    viewModel.statusMessage.first { it != null }?.text
                 )
             }
         } finally {
@@ -228,11 +231,65 @@ class AlertRefreshTest {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `partial failure reports the number of failed feeds and links to health`() = runBlocking {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        val checkedAt = System.currentTimeMillis()
+        val check = FeedCheck(
+            FeedEndpoint(NewsSource.THE_VERGE, "Verge", "https://example.com/failed", 10),
+            checkedAt, 503, "HTTP 503"
+        )
+        val repository = repository {
+            FetchResult(listOf(story("fresh", score = 40)), setOf(NewsSource.THE_VERGE), listOf(check))
+        }
+        val viewModel = AIWireViewModel(app, repository)
+        try {
+            val status = withTimeout(5_000) { viewModel.statusMessage.first { it != null }!! }
+            assertEquals("Updated 1 story, 1 feed failed", status.text)
+            assertTrue(status.opensFeedHealth)
+        } finally {
+            viewModel.viewModelScope.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `feed outcomes by URL keep last good results through a partial outage`() = runBlocking {
+        val now = System.currentTimeMillis()
+        val old = story("old", score = 40).copy(cachedAtEpochMs = now - 8L * 24 * 60 * 60 * 1000)
+        val first = FeedEndpoint(NewsSource.TECHCRUNCH, "First", "https://example.com/first", 10)
+        val second = FeedEndpoint(NewsSource.TECHCRUNCH, "Second", "https://example.com/second", 10)
+        db.articleDao().upsertAll(listOf(ArticleEntity.fromDomain(old)))
+        db.feedHealthDao().recordChecks(listOf(
+            FeedCheck(first, now - 1, 200, null, 1, 120, mapOf(ContentType.EXCERPT to 1), listOf(old.id))
+        ))
+        val repository = repository {
+            FetchResult(
+                listOf(story("fresh", score = 40)),
+                setOf(NewsSource.TECHCRUNCH),
+                listOf(FeedCheck(first, now, 503, "HTTP 503"), FeedCheck(second, now, 200, null))
+            )
+        }
+
+        assertEquals(1, repository.refreshLiveNews().failedFeedCount)
+        assertEquals(setOf("old", "fresh"), repository.allArticlesFlow.first().map { it.id }.toSet())
+        val checks = repository.feedHealthFlow.first().associateBy { it.url }
+        assertEquals(2, checks.size)
+        val failed = checks.getValue(first.url)
+        assertTrue(failed.latestFailed)
+        assertEquals(now - 1, failed.lastSuccessAt)
+        assertEquals(now, failed.lastErrorAt)
+        assertEquals(1, failed.excerptCount)
+        assertEquals(120, failed.medianBodyLength)
+        assertFalse(checks.getValue(second.url).latestFailed)
+    }
+
     private fun repository(fetch: suspend (Set<NewsSource>) -> FetchResult) =
-        NewsRepository(db.articleDao(), db.alertDao(), prefs, fetch)
+        NewsRepository(db.articleDao(), db.alertDao(), db.feedHealthDao(), prefs, fetch)
 
     private fun result(articles: List<NewsArticle>) =
-        FetchResult(articles, articles.map { it.source }.toSet(), emptyMap())
+        FetchResult(articles, articles.map { it.source }.toSet())
 
     private fun story(
         id: String,

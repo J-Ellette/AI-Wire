@@ -40,8 +40,10 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,6 +74,7 @@ import com.example.ui.components.BroadcastMasthead
 import com.example.ui.screens.AlertsScreen
 import com.example.ui.screens.ArticleDetailScreen
 import com.example.ui.screens.DisplayAccessibilitySheet
+import com.example.ui.screens.FeedHealthSheet
 import com.example.ui.screens.ForYouScreen
 import com.example.ui.screens.FrontPageScreen
 import com.example.ui.screens.ResearchScreen
@@ -156,11 +159,20 @@ fun AIWireApp(
 
     var searchExpanded by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showFeedHealth by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(statusMessage) {
         statusMessage?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
+            val result = snackbarHostState.showSnackbar(
+                message = msg.text,
+                actionLabel = if (msg.opensFeedHealth) "Feed health" else null,
+                duration = if (msg.opensFeedHealth) SnackbarDuration.Long else SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                showFeedHealth = true
+                showSettingsSheet = true
+            }
             viewModel.dismissStatusMessage()
         }
     }
@@ -415,7 +427,18 @@ fun AIWireApp(
         }
     }
 
-    if (showSettingsSheet) {
+    if (showSettingsSheet && showFeedHealth) {
+        val checks by viewModel.feedHealth.collectAsStateWithLifecycle()
+        FeedHealthSheet(
+            checks = checks,
+            enabledSources = preferences.enabledSources,
+            onBack = { showFeedHealth = false },
+            onDismiss = {
+                showFeedHealth = false
+                showSettingsSheet = false
+            }
+        )
+    } else if (showSettingsSheet) {
         DisplayAccessibilitySheet(
             preferences = preferences,
             onSelectTheme = viewModel::setThemeMode,
@@ -424,6 +447,7 @@ fun AIWireApp(
             onToggleOfflineMode = viewModel::toggleOfflineMode,
             onToggleSource = viewModel::toggleSource,
             onEnableAllSources = viewModel::enableAllSources,
+            onOpenFeedHealth = { showFeedHealth = true },
             onDismiss = { showSettingsSheet = false }
         )
     }
